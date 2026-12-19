@@ -340,6 +340,7 @@
         <label>Channel <select id="cChannel"><option value="">All</option></select></label>
         <label>Source <select id="cSource"><option value="ai" selected>AI (Claude or DeepSeek)</option><option value="rules">Built-in rules (free)</option></select></label>
         <label id="cActionWrap">Action <select id="cAction"><option value="">All</option><option>buy</option><option>sell</option><option>hold</option><option>avoid</option></select></label>
+        <label id="cAnalystWrap">Analyst <select id="cAnalyst"><option value="">All</option></select></label>
         <button class="primary" id="cGo">Show</button>
         <button id="cAnalyze">Analyse missing transcripts…</button>
       </div>
@@ -1165,7 +1166,7 @@ function showCallsView(view) {
   document.querySelectorAll('#cView button').forEach(b => b.classList.toggle('on', b.dataset.view === callsView));
   $('cStocksView').hidden = callsView !== 'stocks';
   $('cCallsView').hidden = callsView !== 'calls';
-  $('cActionWrap').hidden = callsView !== 'calls'; // the buy / sell filter belongs to the list of calls
+  $('cActionWrap').hidden = $('cAnalystWrap').hidden = callsView !== 'calls'; // these filters belong to the list of calls
 }
 const runCallsTab = () => (callsView === 'stocks' ? runTally() : runCalls());
 $('cView').onclick = e => {
@@ -1222,29 +1223,40 @@ function renderReview() {
 }
 $('rvReason').onchange = runCalls;
 
-// Draws the loaded calls; the buy/sell filter re-draws instantly without reloading prices.
+// Draws the loaded calls; the buy/sell and analyst filters re-draw instantly without reloading prices.
 let callsData = null, callsNote = '';
 function renderCalls() {
   try {
     const d = callsData;
     if (!d) return;
     const act = $('cAction').value;
-    calls = d.calls.filter(c => !act || c.action === act);
+    // Analysts in these calls, most calls first; the choice is kept when the dates change if they are still there.
+    const who = c => c.person || '(not named)';
+    const count = new Map();
+    for (const c of d.calls) if (!act || c.action === act) count.set(who(c), (count.get(who(c)) || 0) + 1);
+    const people = [...count].sort((a, b) => (a[0] === '(not named)') - (b[0] === '(not named)') || b[1] - a[1] || a[0].localeCompare(b[0]));
+    const cur = $('cAnalyst').value;
+    $('cAnalyst').innerHTML = `<option value="">All (${people.length - (count.has('(not named)') ? 1 : 0)} named)</option>` +
+      people.map(([n, k]) => `<option value="${esc(n)}">${esc(n)} (${k})</option>`).join('');
+    if (cur && !count.has(cur)) $('cAnalyst').insertAdjacentHTML('beforeend', `<option value="${esc(cur)}">${esc(cur)} (0)</option>`);
+    $('cAnalyst').value = cur;
+    const an = $('cAnalyst').value;
+    calls = d.calls.filter(c => (!act || c.action === act) && (!an || who(c) === an));
     const ai = $('cSource').value === 'ai';
-    $('cStatus').textContent = (calls.length ? `${calls.length} call${calls.length === 1 ? '' : 's'}` + (ai ? ' found by AI.' : ' found by the built-in rules. They catch calls said with a target or stop-loss; open the ▶ link to check one. Anything they couldn\'t read is listed under "Needs review" below.')
-      : ai ? 'No AI calls yet in this range.' : 'No calls found in this range.') + callsNote;
-    const sc = rows => `<thead><tr><th>Name</th><th class="num">Calls</th><th class="num">Hit rate</th><th class="num">Target / SL</th><th class="num">Avg 5-day</th></tr></thead><tbody>` +
-      rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${r.calls}</td><td class="num">${r.hitRate == null ? '' : r.hitRate + '%'}</td>
+    $('cStatus').textContent = (calls.length ? `${calls.length} call${calls.length === 1 ? '' : 's'}${an ? (an === '(not named)' ? ' with no analyst named' : ` by ${an}`) : ''}` + (ai ? ' found by AI.' : ' found by the built-in rules. They catch calls said with a target or stop-loss; open the ▶ link to check one. Anything they couldn\'t read is listed under "Needs review" below.')
+      : an ? `No calls by ${an} in this range${act ? ` with the action "${act}"` : ''}.` : ai ? 'No AI calls yet in this range.' : 'No calls found in this range.') + callsNote;
+    const sc = (rows, pick) => `<thead><tr><th>Name</th><th class="num">Calls</th><th class="num">Hit rate</th><th class="num">Target / SL</th><th class="num">Avg 5-day</th></tr></thead><tbody>` +
+      rows.map(r => `<tr><td>${pick ? `<span class="stock-link" data-analyst="${esc(r.name)}" title="Show only this analyst's calls">${an === r.name ? '<b>' + esc(r.name) + '</b>' : esc(r.name)}</span>` : esc(r.name)}</td><td class="num">${r.calls}</td><td class="num">${r.hitRate == null ? '' : r.hitRate + '%'}</td>
         <td class="num">${r.targetHit} / ${r.slHit}</td><td class="num">${fmtPct(r.avg5d)}${r.n5d ? ` <span class="k">(${r.n5d})</span>` : ''}</td></tr>`).join('') + '</tbody>';
-    $('scAnalyst').innerHTML = sc(d.scorecard.byAnalyst);
+    $('scAnalyst').innerHTML = sc(d.scorecard.byAnalyst, true);
     $('scChannel').innerHTML = sc(d.scorecard.byChannel);
-    $('cScore').hidden = !calls.length;
+    $('cScore').hidden = !d.calls.length;
     syncSource();
     $('cTable').innerHTML = `<thead><tr><th>Date</th><th>Time</th><th>Channel</th><th>Analyst</th><th>Stock</th><th>Action</th>
       <th class="num">Entry</th><th class="num">Target</th><th class="num">SL</th><th>Timeframe</th><th>Result</th>
       <th class="num">1d</th><th class="num">5d</th><th class="num">20d</th><th class="num">Now</th></tr></thead><tbody>` +
       calls.map(c => `<tr><td style="white-space:nowrap">${esc(c.iso)}</td><td><a href="${esc(c.link)}" target="_blank" rel="noopener">▶ ${esc(c.time)}</a></td>
-        <td>${esc(c.channel)}</td><td>${esc(c.analyst || '')}</td>
+        <td>${esc(c.channel)}</td><td>${c.person ? `<span class="stock-link" data-analyst="${esc(c.person)}"${c.person !== c.analyst ? ` title="Heard as ${esc(c.analyst)}"` : ''}>${esc(c.person)}</span>` : ''}</td>
         <td><b>${esc(c.stock)}</b> <span class="k">${esc(c.symbol || '')}</span><div class="quote">${esc(c.quote)}</div></td>
         <td><span class="pill ${esc(c.action)}">${esc(c.action)}</span></td>
         <td class="num">${num(c.entry ?? c.eval.entryUsed)}${c.entry == null && c.eval.entryUsed ? '<span class="k">*</span>' : ''}</td>
@@ -1256,10 +1268,18 @@ function renderCalls() {
   } catch (err) { $('cStatus').textContent = 'Error: ' + err.message; }
 }
 $('cGo').onclick = () => runCallsTab();
-$('cAction').onchange = renderCalls;
+$('cAction').onchange = $('cAnalyst').onchange = renderCalls;
+// Clicking an analyst's name, in the scorecard or the list, shows only their calls; clicking it again shows everyone.
+for (const id of ['scAnalyst', 'cTable']) $(id).addEventListener('click', e => {
+  const a = e.target.closest('[data-analyst]');
+  if (!a) return;
+  $('cAnalyst').value = $('cAnalyst').value === a.dataset.analyst ? '' : a.dataset.analyst;
+  renderCalls();
+  $('cOut').scrollIntoView({ block: 'start' });
+});
 $('cCsv').onclick = () => downloadCsv(`calls_${$('cFrom').value}_${$('cTo').value}.csv`,
-  ['Date', 'Time', 'Channel', 'Analyst', 'Stock', 'NSE symbol', 'Action', 'Entry', 'Target', 'Stop-loss', 'Timeframe', 'Result', 'Result date', '1d %', '5d %', '20d %', 'Now %', 'Quote', 'Link'],
-  calls.map(c => [c.iso, c.time, c.channel, c.analyst, c.stock, c.symbol, c.action, c.entry ?? c.eval.entryUsed, c.target, c.stop_loss, c.timeframe,
+  ['Date', 'Time', 'Channel', 'Analyst', 'Name as heard', 'Stock', 'NSE symbol', 'Action', 'Entry', 'Target', 'Stop-loss', 'Timeframe', 'Result', 'Result date', '1d %', '5d %', '20d %', 'Now %', 'Quote', 'Link'],
+  calls.map(c => [c.iso, c.time, c.channel, c.person, c.analyst, c.stock, c.symbol, c.action, c.entry ?? c.eval.entryUsed, c.target, c.stop_loss, c.timeframe,
     STATUS_TEXT[c.eval.status] || c.eval.status, c.eval.hitOn, c.timeframe === 'intraday' ? c.eval.returns[0] : c.eval.returns[1], c.eval.returns[5], c.eval.returns[20], c.eval.returnNow, c.quote, c.link]));
 
 // ---------- stock count ----------

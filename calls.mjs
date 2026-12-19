@@ -1,7 +1,8 @@
 // Checks extracted stock calls against NSE daily prices and builds analyst / channel scorecards.
 import { getBhav, tradingDaysAfter } from './prices.mjs';
 import { loadAllAnalyses } from './ai.mjs';
-import { loadAllRuleResults, REVIEW_REASONS } from './rules.mjs';
+import { loadAllRuleResults, REVIEW_REASONS, commonWords } from './rules.mjs';
+import { personNamer } from './analysts.mjs';
 
 const HORIZONS = [1, 5, 20];
 
@@ -152,7 +153,10 @@ export async function analystReport({ from, to, channel, source = 'rules', perCa
 export async function listCalls({ from, to, channel, source = 'rules', reason = '', limit = 200 } = {}) {
   const results = source === 'ai' ? await loadAllAnalyses({ from, to, channel }) : await loadAllRuleResults({ from, to, channel });
   const rows = await callRows(results);
-  return { calls: rows, scorecard: { byAnalyst: score(rows, r => r.analyst || '(not named)'), byChannel: score(rows, r => r.channel) },
+  // One name per person: "राकेश" and "Rakesh Bansal" are the same analyst.
+  const nameOf = personNamer(rows, await commonWords());
+  for (const r of rows) r.person = nameOf(r.analyst);
+  return { calls: rows, scorecard: { byAnalyst: score(rows, r => r.person || '(not named)'), byChannel: score(rows, r => r.channel) },
     review: source === 'ai' ? null : reviewList(results, { reason, limit: Number(limit) || 200 }) };
 }
 

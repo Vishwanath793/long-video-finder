@@ -115,6 +115,9 @@ All tabs share one date range: it starts on today, and changing From or To on on
       before the advice; those are in the Not counted list, adding spellings to the watchlist helps, and AI reads more.
   - **Every call**: each call (buy/sell, entry, target, stop-loss, analyst, timestamp), checked against NSE daily
     prices: target hit, stop-loss hit or open, plus 1/5/20-day returns and scorecards by analyst and channel.
+    Filter by **Action** and **Analyst** (most calls first, with "(not named)" for calls no one could be tied to), or
+    click an analyst's name in the list or the scorecard to see only theirs. One person's spellings are merged
+    ("राकेश" and "Rakesh Bansal"); hover a name to see how it was heard. The CSV has both.
   "Analyse missing transcripts" shows the exact token count and estimated cost before anything runs.
 - **Analyst report**: pick a year and ISO week (or dates). It downloads missing transcripts, finds each call and
   who made it (the person last handed the mic: "कुणाल जी गुड मॉर्निंग", "… का स्वागत"), checks each call on NSE
@@ -161,13 +164,13 @@ All tabs share one date range: it starts on today, and changing From or To on on
 `python -m app.cli -h` is a command-line version).
 
 ## Tests
-`npx playwright test` runs 94 tests: the core logic (prices, holidays, rule calls, speaker detection, call checking,
+`npx playwright test` runs 95 tests: the core logic (prices, holidays, rule calls, speaker detection, call checking,
 search), every tab clicked through in a real browser, 7 for Members-only (its Python helper and sign-in are mocked),
 7 for mention accuracy (ads, jingles, repeats, misspellings, sister companies, and the suggestion helpers), 6 for
 rule-based calls (real misread statements, options/commodities/promos, and the Needs review list), 19 for the
 stock count (company names in captions, which phrases are advice, real statements from saved streams, the per-stock
 totals, and the table with its filters, details and CSV downloads), and 14 for names and linking (garbled and
-shortened names, guesses, which stock a statement is about, options by strike, and the Not counted list), and 7 for the track record (the index comparison, costs, the luck test,
-earlier and later halves, name merging, the tab, and the real library). They are safe to run any time:
+shortened names, guesses, which stock a statement is about, options by strike, and the Not counted list), and 8 for the track record and analysts (the index comparison, costs, the luck test,
+earlier and later halves, name merging, the tab, the real library, and the Analyst filter on the Calls tab). They are safe to run any time:
 AI analysis, settings, watchlist saves and the Windows task are intercepted, and cost boxes get "Not now".
 After a run, `npx playwright show-report test-report` opens the HTML report.

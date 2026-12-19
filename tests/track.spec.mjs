@@ -142,3 +142,41 @@ test.describe('Track record tab', () => {
     expect(t.verdict[0]).toMatch(/^Following every call: /);
   });
 });
+
+test.describe('Calls tab: filter by analyst', () => {
+  test('pick an analyst, combine with the action, click a name to show only theirs (intercepted)', async ({ page }) => {
+    const c = (person, analyst, action, stock) => ({ person, analyst, action, stock, symbol: stock.toUpperCase(), iso: '2026-11-03', date: '3 November 2026',
+      time: '0:40:00', channel: 'Zee Business', quote: 'q', link: 'https://www.youtube.com/watch?v=x&t=1s', timeframe: 'short_term', target: 110, stop_loss: 95,
+      eval: { status: 'open', returns: {}, entryUsed: 100 } });
+    const calls = [c('Rakesh Bansal', 'राकेश', 'buy', 'Infy'), c('Rakesh Bansal', 'Rakesh Bansal', 'sell', 'Tcs'), c('Kunal', 'कुणाल', 'buy', 'Itc'),
+      c(null, null, 'buy', 'Sbin')];
+    await page.route('**/api/calls?*', r => r.fulfill({ json: { calls, review: null, scorecard: {
+      byAnalyst: [{ name: 'Rakesh Bansal', calls: 2, targetHit: 0, slHit: 0, hitRate: null }, { name: 'Kunal', calls: 1, targetHit: 0, slHit: 0, hitRate: null }],
+      byChannel: [{ name: 'Zee Business', calls: 4, targetHit: 0, slHit: 0, hitRate: null }] } } }));
+    await page.route('**/api/tally?*', r => r.fulfill({ json: { stocks: [], totals: { stocks: 0, statements: 0 }, coverage: { transcripts: 0, ai: 0, words: 0, days: 0, failed: [] } } }));
+    await page.route('**/api/ai/pending?*', r => r.fulfill({ json: { pending: [] } }));
+    await page.goto('/');
+    await page.click('#tabs [data-tab="calls"]');
+    await expect(page.locator('#cAnalystWrap')).toBeHidden();          // not on the stock count
+    await page.click('#cView [data-view="calls"]');
+    await expect(page.locator('#cAnalyst option')).toHaveText(['All (2 named)', 'Rakesh Bansal (2)', 'Kunal (1)', '(not named) (1)']);
+    await page.selectOption('#cAnalyst', 'Rakesh Bansal');
+    await expect(page.locator('#cTable tbody tr')).toHaveCount(2);      // both spellings
+    await expect(page.locator('#cStatus')).toContainText('2 calls by Rakesh Bansal');
+    await expect(page.locator('#cTable [title="Heard as राकेश"]')).toHaveText('Rakesh Bansal');
+    await page.selectOption('#cAction', 'sell');
+    await expect(page.locator('#cTable tbody tr')).toHaveCount(1);
+    await expect(page.locator('#cTable')).toContainText('Tcs');
+    await page.selectOption('#cAction', '');
+    await page.selectOption('#cAnalyst', '(not named)');
+    await expect(page.locator('#cTable')).toContainText('Sbin');
+    await expect(page.locator('#cTable tbody tr')).toHaveCount(1);
+    await page.selectOption('#cAnalyst', '');
+    await page.click('#scAnalyst [data-analyst="Kunal"]');              // a name in the scorecard
+    await expect(page.locator('#cAnalyst')).toHaveValue('Kunal');
+    await expect(page.locator('#cTable tbody tr')).toHaveCount(1);
+    await page.click('#cTable [data-analyst="Kunal"]');                 // clicking it again shows everyone
+    await expect(page.locator('#cAnalyst')).toHaveValue('');
+    await expect(page.locator('#cTable tbody tr')).toHaveCount(4);
+  });
+});

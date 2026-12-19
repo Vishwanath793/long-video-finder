@@ -6,7 +6,9 @@ import { loadRuleResult, commonWords } from './rules.mjs';
 import { callRows } from './calls.mjs';
 import { getBhav } from './prices.mjs';
 import { loadUniverse } from './universe.mjs';
-import { roman, alike } from './phonetic.mjs';
+import { personNamer } from './analysts.mjs';
+
+export { personNamer };
 
 // Index ETFs in the NSE bhavcopy, one per stock size, used as "the market" for that stock.
 export const BENCHMARKS = {
@@ -67,48 +69,6 @@ async function addBenchmark(rows) {
     if (!start || !day1) continue;
     r.bench = { symbol: b.symbol, name: b.name, ret: round((day1.c - start) / start * 100) };
   }
-}
-
-// A name said once in Hindi and once in English, or a first name alone, is the same person when it sounds the same
-// and no one else fits: "राकेश" and "Rakesh Bansal" on Zee Business are one row. `common` is the everyday Hindi
-// words, so that a name read with the words before it ("बेहद पसंद सुमित") is just the name.
-export function personNamer(rows, common = new Set()) {
-  // A leading everyday word stays only if it is also a name given on its own several times ("सिद्धार्थ राय मंगला").
-  const alone = new Map();
-  for (const r of rows) if (r.analyst && !r.analyst.includes(' ')) alone.set(r.analyst, (alone.get(r.analyst) || 0) + 1);
-  const clean = name => {
-    const w = name.split(/\s+/);
-    while (w.length > 1 && common.has(w[0]) && (alone.get(w[0]) || 0) < 5) w.shift();
-    return w.join(' ');
-  };
-  const chans = new Map();
-  for (const r of rows) if (r.analyst) {
-    const n = clean(r.analyst);
-    if (!chans.has(n)) chans.set(n, { calls: 0, channels: new Set() });
-    const c = chans.get(n); c.calls++; c.channels.add(r.channel);
-  }
-  const names = [...chans.keys()];
-  const shares = (a, b) => [...chans.get(a).channels].some(ch => chans.get(b).channels.has(ch));
-  // Two names alone must sound nearly the same ("आशा" is not "आशीष"); a first name next to a full one a little less.
-  const sounds = (a, b, min = 0.9) => alike(roman(a), roman(b)) >= min;
-  const latin = n => !/[ऀ-ॿ]/.test(n);
-  const words = n => n.split(/\s+/);
-  const fulls = names.filter(n => words(n).length > 1);
-  const map = new Map();
-  // Full names spelled in both scripts.
-  for (const n of fulls) {
-    const same = fulls.find(f => f !== n && latin(f) && !latin(n) && words(f).length === words(n).length && sounds(f, n, 0.85) && shares(f, n));
-    map.set(n, same || n);
-  }
-  // A first or last name alone joins the one full name it belongs to.
-  for (const n of names.filter(n => words(n).length === 1)) {
-    const fit = [...new Set(fulls.map(f => map.get(f)))].filter(f => shares(f, n) && (sounds(words(f)[0], n, 0.8) || sounds(words(f).at(-1), n, 0.8)));
-    if (fit.length === 1) map.set(n, fit[0]);
-  }
-  // Single names left over: the same name in two scripts is one person, shown in English where there is one.
-  const left = names.filter(n => !map.has(n)).sort((a, b) => Number(latin(b)) - Number(latin(a)) || chans.get(b).calls - chans.get(a).calls);
-  for (const n of left) map.set(n, left.find(o => map.get(o) === o && o !== n && shares(o, n) && sounds(o, n)) || n);
-  return name => (name ? map.get(clean(name)) || clean(name) : null);
 }
 
 // The arithmetic, separate from the reading so it can be tested: rows carry eval (realized, status, exitOn, iso) and

@@ -8,7 +8,7 @@ import { loadWatchlist, mentionTone, nonSpeechLines } from './analysis.mjs';
 import { findHandovers, speakerAt, canonicalName } from './analysts.mjs';
 import { skelEn, isDev, skel, GENERIC } from './phonetic.mjs';
 
-const RULES_VERSION = 9; // 9: ads skipped, better direction/price/stock reading, option/commodity/past calls labelled, nothing dropped silently
+const RULES_VERSION = 10; // 10: sound keys changed ("-tion" is शन, "sch" is श, ड़ is an r), so names are matched afresh
 const DIR = new URL('./data/rules/', import.meta.url);
 
 
@@ -50,7 +50,7 @@ async function companyIndex() {
 }
 
 // ---------- tokenising ----------
-function tokens(segs) {
+export function tokens(segs) {
   const out = [];
   segs.forEach((x, seg) => {
     for (const raw of x.s.split(/\s+/)) {
@@ -61,11 +61,11 @@ function tokens(segs) {
   return out;
 }
 const NUM = /^₹?(\d[\d,]*(?:\.\d+)?)\.?$/;
-const numOf = w => { const m = w.match(NUM); return m ? Number(m[1].replace(/,/g, '')) : null; };
+export const numOf = w => { const m = w.match(NUM); return m ? Number(m[1].replace(/,/g, '')) : null; };
 const UNIT_AFTER = /^(करोड़|करोड|लाख|साल|सालों|दिन|दिनों|महीने|मिनट|बजे|डीएमए|प्रतिशत|फीसदी|%|पर्सेंट|परसेंट|गुना|हफ्ते|घंटे)/;
 
-const isTarget = w => /^(टारगेट|टारगेट्स|टार्गेट|लक्ष्य|target|targets)$/i.test(w);
-function isStopLoss(toks, i) {
+export const isTarget = w => /^(टारगेट|टारगेट्स|टार्गेट|लक्ष्य|target|targets)$/i.test(w);
+export function isStopLoss(toks, i) {
   const w = toks[i].w;
   if (/^(स्टॉपलॉस|stoploss|stop-loss|एसएल)$/i.test(w)) return 1;
   if (/^(स्टॉप|स्टाप|stop)$/i.test(w) && /^(लॉस|लोस|loss|लॉसेस)/i.test(toks[i + 1]?.w || '')) return 2;
@@ -95,7 +95,7 @@ function numBefore(toks, i) {
   }
   return -1;
 }
-function levelAt(toks, i, len) {
+export function levelAt(toks, i, len) {
   const j = numBefore(toks, i);
   if (j >= 0) {
     // In "टारगेट रखेंगे 3565 का और स्टॉप लॉस" the 3565 belongs to the earlier target, which has no number of its own before it.
@@ -137,7 +137,7 @@ const INDEX_WORD = /^(निफ्टी|निफ्ट्टी|nifty|से�
 const INDEX_MIN = 15000;
 const COMMODITY = /^(सोना|सोने|गोल्ड|gold|चांदी|सिल्वर|silver|क्रूड|crude|कॉपर|copper|नेचुरल|जिंक|zinc|एल्युमिनियम|aluminium)$/i;
 
-function timeframeOf(words) {
+export function timeframeOf(words) {
   const t = words.join(' ').toLowerCase();
   if (/इंट्राडे|intraday|आज के लिए/.test(t)) return 'intraday';
   if (/बीटीएसटी|btst/.test(t)) return 'btst';
@@ -148,7 +148,7 @@ function timeframeOf(words) {
 }
 
 // Levels must look like real prices for this stock on the call date.
-function fitsPrice(close, action, target, sl, timeframe) {
+export function fitsPrice(close, action, target, sl, timeframe) {
   if (!close) return false;
   // Only long-term buy targets may sit far away; sell targets and stop-losses are always near the price.
   const far = action === 'buy' && (timeframe === 'long_term' || timeframe === 'positional') ? 0.6 : 0.2;
@@ -161,7 +161,7 @@ function fitsPrice(close, action, target, sl, timeframe) {
 
 // Devanagari words that appear in at least 40% of transcripts are everyday Hindi, not company names.
 let common = null;
-async function commonWords() {
+export async function commonWords() {
   if (common) return common;
   const lib = await loadLibrary();
   const df = new Map();
@@ -214,7 +214,7 @@ async function candidatesIn(toks, from, to, dir) {
   const blocked = c => blocks.some(b => c.pos >= b.pos && c.pos + c.len <= b.pos + b.len);
   return found.filter(c => !c.ignore && !blocked(c) && (c.commodity ? !companies.some(s => c.pos >= s.pos && c.pos < s.pos + s.len) : !inside(c)));
 }
-const aliasKey = s => s.normalize('NFC').toLowerCase().replace(/़/g, '').replace(/[^\p{L}\p{M}\p{N}&]+/gu, '');
+export const aliasKey = s => s.normalize('NFC').toLowerCase().replace(/़/g, '').replace(/[^\p{L}\p{M}\p{N}&]+/gu, '');
 
 export async function extractRuleCalls(entry) {
   return (await extractRuleCallsDetailed(entry)).calls;

@@ -9,7 +9,8 @@
       "निफ्टी",
       "निफ्टी 50",
       "nft",
-      "निफ्ट्टी"
+      "निफ्ट्टी",
+      "निफी"
     ]
   },
   {
@@ -395,7 +396,13 @@
       "mahindra and mahindra",
       "महिंद्रा",
       "एम एंड एम",
-      "महिंद्रा एंड महिंद्रा"
+      "महिंद्रा एंड महिंद्रा",
+      "एमएम",
+      "mnm"
+    ],
+    "needsContext": [
+      "एमएम",
+      "mnm"
     ]
   },
   {
@@ -695,7 +702,11 @@
     "aliases": [
       "hal",
       "hindustan aeronautics",
-      "एचएएल"
+      "एचएएल",
+      "एचएल"
+    ],
+    "needsContext": [
+      "एचएल"
     ]
   },
   {
@@ -1602,6 +1613,66 @@
     "aliases": [
       "engineers india",
       "इंजीनियर्स इंडिया"
+    ]
+  },
+  {
+    "symbol": "CAMS",
+    "name": "Computer Age Management Services",
+    "type": "stock",
+    "aliases": [
+      "cams",
+      "कैम्स"
+    ]
+  },
+  {
+    "symbol": "BSE",
+    "name": "BSE",
+    "type": "stock",
+    "aliases": [
+      "bse limited",
+      "bse ltd",
+      "बीएसई लिमिटेड"
+    ]
+  },
+  {
+    "symbol": "BOSCHLTD",
+    "name": "Bosch",
+    "type": "stock",
+    "aliases": [
+      "bosch",
+      "बॉश",
+      "बोश"
+    ]
+  },
+  {
+    "symbol": "COFORGE",
+    "name": "Coforge",
+    "type": "stock",
+    "aliases": [
+      "coforge",
+      "कोफोर्ज",
+      "कोफर्ज",
+      "कोफोर्स",
+      "कोफर्स"
+    ]
+  },
+  {
+    "symbol": "IEX",
+    "name": "Indian Energy Exchange",
+    "type": "stock",
+    "aliases": [
+      "iex",
+      "आईईएक्स",
+      "आईएक्स"
+    ]
+  },
+  {
+    "symbol": "MRPL",
+    "name": "Mangalore Refinery and Petrochemicals",
+    "type": "stock",
+    "aliases": [
+      "mrpl",
+      "एमआरपीएल"
     ]
   }
 ]

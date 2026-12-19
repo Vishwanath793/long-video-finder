@@ -73,8 +73,10 @@ test.describe('Needs review (Calls tab)', () => {
           ? [item('option', { candidates: [{ symbol: 'CDSL', name: 'Central Depository Services', close: 1263.4 }] })]
           : [item('no_stock', { likely: 4, quote: 'खरीदारी की जा सकती है पहला टारगेट 1525 स्टॉप लॉस 1480' })] } } });
     });
+    await page.route('**/api/tally?*', r => r.fulfill({ json: { stocks: [], totals: { stocks: 0, statements: 0 }, coverage: { transcripts: 0, ai: 0, words: 0, days: 0, failed: [] } } }));
     await page.goto('/');
     await page.locator('#tabs button[data-tab="calls"]').click();
+    await page.click('#cView [data-view="calls"]'); // the tab opens on the stock count; "Needs review" is under the calls
     await page.selectOption('#cSource', 'rules');
     await expect(page.locator('#rvOut')).toBeVisible();
     await expect(page.locator('#rvReason option')).toHaveText(['Likely calls (1)', 'Options trades (1)', 'No stock recognised (1)', 'Everything (2)']);

@@ -94,6 +94,28 @@
   #mbUrls { min-height: 110px; }
   #mbProgress { width: 100%; height: 8px; accent-color: var(--accent); margin-bottom: 8px; }
   pre.log .err { color: var(--err); } pre.log .note { color: var(--warn); } pre.log .okc { color: var(--ok); } pre.log .dim { color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+  .seg button { border: 0; border-radius: 0; background: var(--card); padding: 7px 16px; color: var(--muted); }
+  .seg button.on { background: var(--accent); color: var(--accent-text); }
+  #tTable th[data-sort] { cursor: pointer; user-select: none; }
+  #tTable th.sorted::after { content: ' ▼'; font-size: 10px; }
+  #tTable th.sorted.asc::after { content: ' ▲'; }
+  #tTable td.n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  #tTable td.n.zero { color: var(--none); font-weight: 400; }
+  .pill.bull, .pill.call { color: var(--ok); }
+  .pill.bear, .pill.put, .pill.exit, .pill.avoid, .pill.book { color: var(--err); }
+  .pill.mixed, .pill.hold { color: var(--warn); }
+  .pill.beats { color: var(--ok); } .pill.trails { color: var(--err); } .pill.unclear { color: var(--warn); } .pill.few { color: var(--none); }
+  #trTable th[data-sort] { cursor: pointer; user-select: none; }
+  #trTable th.sorted::after { content: ' ▼'; font-size: 10px; }
+  #trTable th.sorted.asc::after { content: ' ▲'; }
+  .range { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .mix { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--soft); margin-top: 5px; min-width: 70px; }
+  .mix i { display: block; height: 100%; }
+  .mix .b { background: var(--ok); } .mix .s { background: var(--err); } .mix .h { background: var(--warn); }
+  tr.detail > td { background: var(--soft); padding: 10px 12px; }
+  tr.detail table { font-size: 13px; background: var(--card); border-radius: 6px; }
+  #tFind { min-width: 200px; }
   [hidden] { display: none !important; }
   @media (max-width: 760px) {
     .result { grid-template-columns: 1fr; }
@@ -115,6 +137,7 @@
     <button data-tab="mentions">Stock mentions</button>
     <button data-tab="calls">Calls</button>
     <button data-tab="report">Analyst report</button>
+    <button data-tab="track">Track record</button>
     <button data-tab="summaries">Summaries</button>
     <button data-tab="daily">Daily auto-run</button>
     <button data-tab="settings">Settings</button>
@@ -316,30 +339,73 @@
         <label>To <input type="date" id="cTo"></label>
         <label>Channel <select id="cChannel"><option value="">All</option></select></label>
         <label>Source <select id="cSource"><option value="ai" selected>AI (Claude or DeepSeek)</option><option value="rules">Built-in rules (free)</option></select></label>
-        <label>Action <select id="cAction"><option value="">All</option><option>buy</option><option>sell</option><option>hold</option><option>avoid</option></select></label>
-        <button class="primary" id="cGo">Show calls</button>
+        <label id="cActionWrap">Action <select id="cAction"><option value="">All</option><option>buy</option><option>sell</option><option>hold</option><option>avoid</option></select></label>
+        <button class="primary" id="cGo">Show</button>
         <button id="cAnalyze">Analyse missing transcripts…</button>
       </div>
       <div class="status" id="aiJob" style="margin:10px 0 0"></div>
     </div>
-    <div class="status" id="cStatus"></div>
-    <div class="grid2" id="cScore" hidden>
-      <div class="card" id="scAnalystCard"><h3>Scorecard by analyst</h3><div class="scroll"><table id="scAnalyst"></table></div></div>
-      <div class="card"><h3>Scorecard by channel</h3><div class="scroll"><table id="scChannel"></table></div></div>
+    <div class="seg" id="cView">
+      <button data-view="stocks" class="on">Stock count</button>
+      <button data-view="calls">Every call</button>
     </div>
-    <div class="card" id="cOut" hidden>
-      <div class="actions"><button id="cCsv">Download CSV</button>
-        <span class="k">Entry is the price said on air, or that day's close if none was given. Daily prices only: a day that touched both target and stop-loss counts as stop-loss.</span></div>
-      <div class="scroll"><table id="cTable"></table></div>
-    </div>
-    <div class="card" id="rvOut" hidden>
-      <h3>Needs review</h3>
-      <p class="sub" id="rvNote"></p>
-      <div class="row">
-        <label>Show <select id="rvReason"></select></label>
+
+    <!-- Stock count: how many times each stock was called a buy or a sell -->
+    <div id="cStocksView">
+      <div class="status" id="tStatus"></div>
+      <div class="card" id="tOut" hidden>
+        <div class="row" style="margin-bottom:10px">
+          <label>Find a stock <input type="search" id="tFind" name="lvf-stock" autocomplete="off" spellcheck="false" placeholder="name or NSE symbol"></label>
+          <label>Size <select id="tCap"><option value="">All</option><option>Large</option><option>Mid</option><option>Small</option><option>Micro</option></select></label>
+          <label>Sector <select id="tSector"><option value="">All</option></select></label>
+          <label>Show <select id="tSide"><option value="">Everything</option><option value="bull">Buy side</option><option value="bear">Sell side</option><option value="options">Option trades</option></select></label>
+          <label>Said at least <input type="number" id="tMin" min="1" value="1" title="Times a stock must have been called (buy, sell, hold or an option)"></label>
+        </div>
+        <div class="actions">
+          <button id="tCsv">Download table (CSV)</button>
+          <button id="tCsvAll">Download every statement (CSV)</button>
+        </div>
+        <p class="sub" style="margin-bottom:10px">Each number counts statements on air. The same advice repeated within three minutes, or read out again later that day, counts once.
+          Sell includes exit, book profit and avoid. Call and Put are advice to buy that option on the stock. Click a stock to read every statement and open it at that moment (▶).</p>
+        <p class="sub" id="tCaveat" style="margin-bottom:10px" hidden>The free keyword reader does not catch every call: it misses those where the captions garble the company's name beyond recognition, or the company was named long before the advice.
+          What it heard but could not place is listed under "Not counted" below. About 4 in 5 of the statements it shows are read correctly, so open ▶ before acting on one, above all those marked "to check". An AI reading finds more.</p>
+        <div class="scroll"><table id="tTable"></table></div>
+        <div class="actions" style="margin:12px 0 0"><button id="tMore" hidden></button></div>
       </div>
-      <div class="status" id="rvStatus" style="margin-top:8px"></div>
-      <div class="scroll"><table id="rvTable"></table></div>
+      <!-- Recommending phrases the free reader could not put to a stock -->
+      <div class="card" id="nOut" hidden>
+        <h3>Not counted</h3>
+        <p class="sub" id="nNote"></p>
+        <div class="row">
+          <label>Show <select id="nReason"></select></label>
+          <button id="nShow">Show them</button>
+        </div>
+        <div class="status" id="nStatus" style="margin-top:8px"></div>
+        <div class="scroll"><table id="nTable"></table></div>
+      </div>
+    </div>
+
+    <!-- Every call, one by one, checked against prices -->
+    <div id="cCallsView" hidden>
+      <div class="status" id="cStatus"></div>
+      <div class="grid2" id="cScore" hidden>
+        <div class="card" id="scAnalystCard"><h3>Scorecard by analyst</h3><div class="scroll"><table id="scAnalyst"></table></div></div>
+        <div class="card"><h3>Scorecard by channel</h3><div class="scroll"><table id="scChannel"></table></div></div>
+      </div>
+      <div class="card" id="cOut" hidden>
+        <div class="actions"><button id="cCsv">Download CSV</button>
+          <span class="k">Entry is the price said on air, or that day's close if none was given. Daily prices only: a day that touched both target and stop-loss counts as stop-loss.</span></div>
+        <div class="scroll"><table id="cTable"></table></div>
+      </div>
+      <div class="card" id="rvOut" hidden>
+        <h3>Needs review</h3>
+        <p class="sub" id="rvNote"></p>
+        <div class="row">
+          <label>Show <select id="rvReason"></select></label>
+        </div>
+        <div class="status" id="rvStatus" style="margin-top:8px"></div>
+        <div class="scroll"><table id="rvTable"></table></div>
+      </div>
     </div>
   </section>
 
@@ -379,6 +445,56 @@
         </div>
       </div>
       <div id="rDetails"></div>
+    </div>
+  </section>
+
+  <!-- TRACK RECORD -->
+  <section id="tab-track" hidden>
+    <div class="card">
+      <p class="sub" style="margin-top:0">Every finished call in the library, compared with what the market did over the same days, after trading costs.
+        It shows whose record is long and steady enough to be more than luck. It uses every saved transcript, not the dates on the other tabs.</p>
+      <div class="row">
+        <label>Channel <select id="trChannel"><option value="">All</option></select></label>
+        <label>Source <select id="trSource"><option value="ai" selected>AI where read, free reader elsewhere</option><option value="rules">Built-in rules (free)</option></select></label>
+        <label>Costs, held overnight % <input type="number" id="trHeld" min="0" max="5" step="0.05" value="0.3"></label>
+        <label>Costs, same day % <input type="number" id="trSame" min="0" max="5" step="0.05" value="0.15"></label>
+        <label>Judge people with at least <input type="number" id="trMin" min="2" max="500" value="20"></label>
+        <button class="primary" id="trGo">Update</button>
+      </div>
+      <details style="margin-top:12px"><summary>How this is worked out</summary>
+        <ul class="k" style="margin:8px 0 0;padding-left:20px">
+          <li><b>Finished calls only.</b> A call counts once it hits its target or stop-loss, or after 20 trading days (intraday calls at that day's close). Calls still running are left out.</li>
+          <li><b>Compared with the index.</b> Each stock is compared with the index for its size over the same days: Nifty 50 for large caps, Nifty Midcap 150 for mid caps, Nifty Smallcap 250 for the rest (their index ETFs in the NSE price file). A buy has to rise more than the index; a sell has to fall more (or rise less).</li>
+          <li><b>After costs.</b> STT, stamp duty, exchange fees, GST and a little slippage, as a round trip. Change them to your broker's.</li>
+          <li><b>More than luck?</b> From each person's average after costs and how much their calls vary, the likely range of their true average (about 95% sure). "Beats the index" means the whole range is above zero. Calls on the same days move together, so treat this as a lower bar, not proof.</li>
+          <li><b>Ranked</b> by the low end of that range, so a long steady record beats a short lucky one.</li>
+          <li><b>Does it last?</b> The calls are split at the middle date. Each person's earlier and later half are shown side by side.</li>
+          <li><b>One person, several spellings.</b> A name in Hindi and in English, or a first name alone, is merged when it sounds the same on the same channel. The spellings merged are shown when you open a row. Add spellings to <code>analysts.json</code> to merge more.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="status" id="trStatus"></div>
+    <div id="trOut" hidden>
+      <div class="card">
+        <h3>Verdict</h3>
+        <ul id="trVerdict" style="margin:0;padding-left:20px"></ul>
+      </div>
+      <div class="card">
+        <div class="actions" style="align-items:center">
+          <h3 style="margin:0">People with enough calls</h3>
+          <span class="k">Click a name for every call. Click a heading to sort.</span>
+        </div>
+        <div class="scroll"><table id="trTable"></table></div>
+        <details style="margin-top:12px" id="trFewWrap"><summary id="trFewSum"></summary><div class="scroll"><table id="trFew"></table></div></details>
+      </div>
+      <div class="card">
+        <h3>By channel</h3>
+        <div class="scroll"><table id="trChan"></table></div>
+        <div class="actions" style="margin-top:12px">
+          <button id="trCsv">Download people CSV</button>
+          <button id="trCsvAll">Download every call CSV</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -525,7 +641,7 @@ const fileLinks = e => `<span class="files"><a href="/files/${encodeURIComponent
 
 // ---------- tabs ----------
 let library = [];
-const loaders = { members: loadMembersTab, library: loadLibraryTab, daily: loadDaily, mentions: loadWatchlist, settings: loadSettings, calls: loadCallsTab, summaries: loadSummariesTab, report: initReport };
+const loaders = { members: loadMembersTab, library: loadLibraryTab, daily: loadDaily, mentions: loadWatchlist, settings: loadSettings, calls: loadCallsTab, summaries: loadSummariesTab, report: initReport, track: initTrack };
 function show(tab) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== 'tab-' + tab);
@@ -537,22 +653,15 @@ $('tabs').onclick = e => e.target.dataset.tab && show(e.target.dataset.tab);
 async function refreshLibrary() {
   library = (await api('/api/library')).library;
   const chans = [...new Set(library.map(e => e.channel))].sort();
-  for (const id of ['libChannel', 'sChannel', 'mChannel', 'cChannel', 'yChannel']) {
+  for (const id of ['libChannel', 'sChannel', 'mChannel', 'cChannel', 'yChannel', 'trChannel']) {
     const sel = $(id), cur = sel.value;
     sel.innerHTML = `<option value="">${id === 'libChannel' ? 'All channels' : 'All'}</option>` + chans.map(c => `<option>${esc(c)}</option>`).join('');
     sel.value = cur;
-  }
-  if (library.length) {
-    const dates = library.map(e => e.iso).sort();
-    for (const id of ['sFrom', 'mFrom', 'cFrom', 'yFrom']) if (!$(id).value) $(id).value = dates[0];
-    for (const id of ['sTo', 'mTo', 'cTo', 'yTo']) if (!$(id).value) $(id).value = dates.at(-1);
   }
 }
 
 // ---------- find ----------
 let defaults = [], rows = [];
-const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA'); };
-$('from').value = $('to').value = yesterday();
 
 function channelRow(c = { name: '', query: '', owner: '' }) {
   const div = document.createElement('div');
@@ -643,7 +752,7 @@ async function runFind(btn, collect) {
 $('go').onclick = e => runFind(e.target, false);
 $('collect').onclick = e => runFind(e.target, true);
 
-$('today').onclick = () => { $('from').value = $('to').value = new Date().toLocaleDateString('en-CA'); };
+$('today').onclick = () => setDates(todayISO(), todayISO());
 
 // ---------- add videos by URL ----------
 function fillUrlChannels() {
@@ -795,7 +904,7 @@ $('mTable').onclick = e => {
   const s = e.target.closest('[data-sym]');
   if (!s) return;
   $('q').value = s.dataset.sym;
-  $('sFrom').value = $('mFrom').value; $('sTo').value = $('mTo').value; $('sChannel').value = $('mChannel').value;
+  $('sChannel').value = $('mChannel').value;
   show('search'); runSearch();
 };
 const showWatchlist = wl => {
@@ -959,7 +1068,7 @@ async function pollJob() {
   jobBoxes().forEach(b => b.innerHTML = html);
   clearTimeout(jobTimer);
   if (job.running) jobTimer = setTimeout(pollJob, 3000);
-  else if (job.finishedAt && Date.now() - job.finishedAt < 10000) { runCalls(); runSummaries(); }
+  else if (job.finishedAt && Date.now() - job.finishedAt < 10000) { runCallsTab(); runSummaries(); }
 }
 
 // Number formatting that never throws: a missing value shows as "–".
@@ -1036,15 +1145,34 @@ function syncSource() {
   $('scAnalystCard').hidden = !ai; // the rules can't tell who made a call
   $('aiBanner').hidden = !ai || !!settings?.hasKey;
 }
-$('cSource').onchange = () => { syncSource(); runCalls(); };
+$('cSource').onchange = () => { syncSource(); runCallsTab(); };
 async function loadCallsTab() {
   await loadSettings().catch(() => {});
   syncSource();
   $('aiBanner').innerHTML = 'AI calls need an API key for your chosen provider. Add it in the <a href="#" id="toSettings">Settings</a> tab first.';
   const t = $('toSettings'); if (t) t.onclick = e => { e.preventDefault(); show('settings'); };
   pollJob();
-  runCalls();
+  showCallsView(callsView);
+  runCallsTab();
 }
+
+// The Calls tab has two views of the same dates, channel and source: a count per stock, and every call one by one.
+let callsView = 'stocks';
+try { callsView = localStorage.getItem('callsView') === 'calls' ? 'calls' : 'stocks'; } catch {}
+function showCallsView(view) {
+  callsView = view === 'calls' ? 'calls' : 'stocks';
+  try { localStorage.setItem('callsView', callsView); } catch {}
+  document.querySelectorAll('#cView button').forEach(b => b.classList.toggle('on', b.dataset.view === callsView));
+  $('cStocksView').hidden = callsView !== 'stocks';
+  $('cCallsView').hidden = callsView !== 'calls';
+  $('cActionWrap').hidden = callsView !== 'calls'; // the buy / sell filter belongs to the list of calls
+}
+const runCallsTab = () => (callsView === 'stocks' ? runTally() : runCalls());
+$('cView').onclick = e => {
+  if (!e.target.dataset.view) return;
+  showCallsView(e.target.dataset.view);
+  runCallsTab();
+};
 
 $('cAnalyze').onclick = e => analyseMissing($('cFrom').value, $('cTo').value, $('cChannel').value, $('aiJob'), e.target);
 
@@ -1127,12 +1255,226 @@ function renderCalls() {
     $('cOut').hidden = !calls.length;
   } catch (err) { $('cStatus').textContent = 'Error: ' + err.message; }
 }
-$('cGo').onclick = runCalls;
+$('cGo').onclick = () => runCallsTab();
 $('cAction').onchange = renderCalls;
 $('cCsv').onclick = () => downloadCsv(`calls_${$('cFrom').value}_${$('cTo').value}.csv`,
   ['Date', 'Time', 'Channel', 'Analyst', 'Stock', 'NSE symbol', 'Action', 'Entry', 'Target', 'Stop-loss', 'Timeframe', 'Result', 'Result date', '1d %', '5d %', '20d %', 'Now %', 'Quote', 'Link'],
   calls.map(c => [c.iso, c.time, c.channel, c.analyst, c.stock, c.symbol, c.action, c.entry ?? c.eval.entryUsed, c.target, c.stop_loss, c.timeframe,
     STATUS_TEXT[c.eval.status] || c.eval.status, c.eval.hitOn, c.timeframe === 'intraday' ? c.eval.returns[0] : c.eval.returns[1], c.eval.returns[5], c.eval.returns[20], c.eval.returnNow, c.quote, c.link]));
+
+// ---------- stock count ----------
+let tally = null, tallyRun = 0, tallyAll = false;
+let tallySort = { key: 'buy', asc: false };
+const tallyOpen = new Set(), tallyItems = new Map(); // stocks whose statements are showing; statements already fetched
+const KIND_LABEL = { buy: 'Buy', sell: 'Sell', hold: 'Hold', call: 'Call option', put: 'Put option', exit: 'Exit', book: 'Book profit', avoid: 'Avoid' };
+const VIEW = { buy: ['Buy', 'bull'], 'mostly buy': ['Mostly buy', 'bull'], mixed: ['Mixed', 'mixed'], 'mostly sell': ['Mostly sell', 'bear'], sell: ['Sell', 'bear'], hold: ['Hold', 'hold'] };
+const READ_BY = { ai: 'Read by AI', words: 'Read from the words', levels: 'Read from the words and price levels' };
+// Statements the free reader is less sure of: worth opening ▶ before trusting.
+const CHECK_NOTE = { name: 'Check ▶: the company name was unclear in the captions', far: 'Check ▶: the company was named a while before this' };
+const shortChannel = c => ({ 'Zee Business': 'Zee', 'CNBC Awaaz': 'CNBC' }[c] || c);
+const dayMonth = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const brokerName = b => b === 'Brokerage' ? 'Brokerage report' : `${b} (brokerage)`;
+const tallyQuery = (extra = {}) => new URLSearchParams({ from: $('cFrom').value, to: $('cTo').value, channel: $('cChannel').value, source: $('cSource').value, ...extra });
+
+async function runTally() {
+  const run = ++tallyRun, status = $('tStatus');
+  let waiting = true;
+  status.textContent = 'Counting… a transcript is read the first time it is counted, about two seconds each.';
+  // While transcripts are read for the first time, say how far along it is.
+  const timer = setInterval(async () => {
+    try {
+      const { progress } = await api('/api/tally/progress');
+      if (waiting && run === tallyRun && progress) status.textContent = `Reading transcripts: ${progress.done} of ${progress.total}…`;
+    } catch {}
+  }, 1500);
+  try {
+    const d = await api('/api/tally?' + tallyQuery());
+    waiting = false;
+    if (run !== tallyRun) return;
+    tally = d; tallyAll = false; tallyOpen.clear(); tallyItems.clear();
+    const sectors = [...new Set(d.stocks.map(s => s.industry).filter(Boolean))].sort();
+    const cur = $('tSector').value;
+    $('tSector').innerHTML = '<option value="">All</option>' + sectors.map(s => `<option>${esc(s)}</option>`).join('');
+    $('tSector').value = sectors.includes(cur) ? cur : '';
+    renderTally();
+    renderNotCounted();
+  } catch (err) {
+    waiting = false;
+    if (run === tallyRun) status.textContent = 'Error: ' + err.message;
+  } finally { clearInterval(timer); }
+}
+
+// ---------- recommending phrases the count could not put to a stock ----------
+const N_SHORT = { no_name: 'No company recognised', moved_on: 'Company named earlier, talk moved on', levels_mismatch: "Levels don't fit the last company",
+  unsure_name: 'More than one company possible', not_stock: 'Nifty, commodities, funds', option_sell: 'Options sold' };
+let notCountedRun = 0;
+function renderNotCounted() {
+  const rv = tally?.review;
+  $('nOut').hidden = !rv || !rv.total;
+  $('nTable').innerHTML = '';
+  $('nStatus').textContent = '';
+  if (!rv || !rv.total) return;
+  $('nNote').textContent = `Nothing is dropped silently. The free reader heard ${plural(rv.total, 'more recommending phrase')} in these transcripts that it did not count for any stock, each for the reason shown. ` +
+    `"Likely calls" (${rv.likely}) were said with a target or stop-loss: open ▶ to hear which stock it was. If the captions spell its name a new way, add that spelling to the watchlist on Stock mentions and it is counted from then on.`;
+  const cur = $('nReason').value;
+  $('nReason').innerHTML = `<option value="likely">Likely calls (${rv.likely})</option>` +
+    Object.entries(rv.reasons).filter(([k]) => rv.counts[k]).map(([k, label]) => `<option value="${esc(k)}">${esc(N_SHORT[k] || label)} (${rv.counts[k]})</option>`).join('') +
+    `<option value="all">Everything (${rv.total})</option>`;
+  if ([...$('nReason').options].some(o => o.value === cur)) $('nReason').value = cur;
+}
+async function showNotCounted() {
+  const run = ++notCountedRun;
+  $('nStatus').textContent = 'Loading…';
+  try {
+    const { review: rv } = await api('/api/tally?' + tallyQuery({ review: 1, reason: $('nReason').value }));
+    if (run !== notCountedRun) return;
+    $('nStatus').textContent = `Showing ${rv.shown} of ${rv.matching}, newest first.`;
+    $('nTable').innerHTML = '<thead><tr><th>Date</th><th>Time</th><th>Channel</th><th>Advice</th><th>Why it was not counted</th><th>What was said</th></tr></thead><tbody>' +
+      rv.items.map(i => `<tr><td style="white-space:nowrap">${esc(dayMonth(i.iso))}</td><td style="white-space:nowrap"><a href="${esc(i.link)}" target="_blank" rel="noopener">▶ ${esc(i.time)}</a></td>
+        <td>${esc(shortChannel(i.channel))}</td>
+        <td><span class="pill ${esc(i.kind)}">${esc(KIND_LABEL[i.kind] || i.kind)}</span> <span class="k">“${esc(i.said)}”</span></td>
+        <td class="k" style="max-width:260px">${esc(rv.reasons[i.reason] || i.reason)}${i.last ? `<div>Last named: ${esc(i.last)}</div>` : ''}${
+          i.maybe.length ? `<div>Sounds like: ${i.maybe.map(m => `${esc(m.name)} (“${esc(m.heard)}”)`).join(', ')}</div>` : ''}</td>
+        <td class="quote">${esc(i.quote)}</td></tr>`).join('') + '</tbody>';
+  } catch (err) { if (run === notCountedRun) $('nStatus').textContent = 'Error: ' + err.message; }
+}
+$('nShow').onclick = showNotCounted;
+$('nReason').onchange = showNotCounted;
+
+// The stocks that pass the filters above the table, in the chosen order.
+function tallyRows() {
+  const find = $('tFind').value.trim().toLowerCase(), cap = $('tCap').value, sector = $('tSector').value, side = $('tSide').value;
+  const min = Math.max(1, Number($('tMin').value) || 1);
+  const value = {
+    name: s => s.name.toLowerCase(), buy: s => s.buy, sell: s => s.sell, hold: s => s.hold, call: s => s.call, put: s => s.put, net: s => s.net,
+    experts: s => s.experts.length + s.brokers.length, channels: s => Object.keys(s.channels).length, days: s => s.days, last: s => s.last,
+    after: s => s.avgMove ?? -Infinity,
+  }[tallySort.key];
+  const dir = tallySort.asc ? 1 : -1;
+  return tally.stocks.filter(s => (!find || s.name.toLowerCase().includes(find) || s.symbol.toLowerCase().includes(find)) &&
+    (!cap || s.cap === cap) && (!sector || s.industry === sector) && s.total >= min &&
+    (side === 'bull' ? s.buy + s.call > 0 : side === 'bear' ? s.sell + s.put > 0 : side === 'options' ? s.call + s.put > 0 : true))
+    .sort((a, b) => { const x = value(a), y = value(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || b.total - a.total || a.name.localeCompare(b.name); });
+}
+
+const tallyNum = (v, cls) => `<td class="n ${v ? cls : 'zero'}">${v || '·'}</td>`;
+function tallyRow(s, i, days) {
+  const [viewLabel, viewClass] = VIEW[s.view] || [s.view, ''];
+  const bull = s.buy + s.call, bear = s.sell + s.put, all = bull + bear + s.hold || 1;
+  const names = [...s.experts, ...s.brokers.map(brokerName)];
+  const who = names.length
+    ? `<b>${s.experts.length || ''}</b>${s.brokers.length ? `${s.experts.length ? ' + ' : ''}${plural(s.brokers.length, 'brokerage')}` : ''}
+       <div class="k">${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` +${names.length - 2}` : ''}</div>`
+    : '<span class="k">–</span>';
+  const levels = [s.lastTarget != null ? 'target ' + num(s.lastTarget) : '', s.lastStopLoss != null ? 'SL ' + num(s.lastStopLoss) : ''].filter(Boolean).join(' · ');
+  const after = [s.targetHit ? `<span class="up">${s.targetHit} hit target</span>` : '', s.slHit ? `<span class="down">${s.slHit} hit stop-loss</span>` : ''].filter(Boolean).join(' · ') +
+    (s.avgMove != null ? `<div class="k">average ${fmtPct(s.avgMove)} since</div>` : '');
+  return `<tr><td class="num k">${i + 1}</td>
+    <td><span class="stock-link" data-open="${esc(s.key)}">${esc(s.name)}</span> <span class="k">${esc(s.symbol)}</span>
+      <div class="k">${esc([s.industry, s.cap ? s.cap + ' cap' : ''].filter(Boolean).join(' · ') || 'Not in the Nifty Total Market list')}${
+        s.check ? ` · <span class="note" title="Statements where the company's name was matched loosely, guessed, or said a while before the advice">${s.check} to check</span>` : ''}</div></td>
+    ${tallyNum(s.buy, 'up')}${tallyNum(s.sell, 'down')}${tallyNum(s.hold, '')}${tallyNum(s.call, 'up')}${tallyNum(s.put, 'down')}
+    <td><span class="pill ${viewClass}">${esc(viewLabel)}</span><div class="mix" title="${bull} buy side, ${s.hold} hold, ${bear} sell side">
+      <i class="b" style="width:${100 * bull / all}%"></i><i class="h" style="width:${100 * s.hold / all}%"></i><i class="s" style="width:${100 * bear / all}%"></i></div></td>
+    <td title="${esc(names.join(', '))}">${who}</td>
+    <td style="white-space:nowrap">${Object.entries(s.channels).map(([c, v]) => `${esc(shortChannel(c))} ${v}`).join(' · ')}</td>
+    <td class="num" style="white-space:nowrap">${s.days}<span class="k"> of ${days}</span></td>
+    <td style="white-space:nowrap">${esc(dayMonth(s.last))} <span class="pill ${esc(s.lastKind)}">${esc(KIND_LABEL[s.lastKind] || s.lastKind)}</span>${levels ? `<div class="k">${esc(levels)}</div>` : ''}</td>
+    <td>${after}</td></tr>` + (tallyOpen.has(s.key) ? `<tr class="detail"><td colspan="13" data-detail="${esc(s.key)}">Loading…</td></tr>` : '');
+}
+
+function renderTally() {
+  const d = tally;
+  if (!d) return;
+  const c = d.coverage, t = d.totals, ai = $('cSource').value === 'ai';
+  let text = 'There are no transcripts in your library for these dates. Download them on Find & download first.';
+  if (c.transcripts) {
+    text = `${plural(t.stocks, 'stock')}, ${plural(t.statements, 'statement')}: ${t.buy} buy, ${t.sell} sell, ${t.hold} hold, ${t.call} call option, ${t.put} put option. ` +
+      `From ${plural(c.transcripts, 'transcript')} over ${plural(c.days, 'day')}. ` +
+      (!ai ? 'Read by the free keyword reader.'
+        : c.ai === c.transcripts ? 'All read by AI.'
+          : c.ai ? `${c.ai} read by AI; the other ${c.words} by the free keyword reader, as the AI has not read them yet ("Analyse missing transcripts…" shows the cost).`
+            : 'The AI has not read these yet, so the free keyword reader counted them ("Analyse missing transcripts…" shows the AI cost).');
+    if (t.check) text += ` ${t.check} of the statements are marked "to check": the company's name was unclear, or said a while before the advice.`;
+    if (c.failed.length) text += ` ${c.failed.length} could not be read (${c.failed[0]}).`;
+  }
+  $('tStatus').textContent = text;
+  $('tOut').hidden = !t.stocks;
+  $('tCaveat').hidden = !c.words; // only where the free reader was used
+  if (!t.stocks) return;
+
+  const rows = tallyRows(), shown = tallyAll ? rows : rows.slice(0, 50);
+  const th = (key, label, cls = '', title = '') =>
+    `<th data-sort="${key}" class="${cls}${tallySort.key === key ? ' sorted' + (tallySort.asc ? ' asc' : '') : ''}"${title ? ` title="${esc(title)}"` : ''}>${label}</th>`;
+  $('tTable').innerHTML = `<thead><tr><th class="num">#</th>${th('name', 'Stock')}${th('buy', 'Buy', 'num')}${th('sell', 'Sell', 'num', 'Sell, exit, book profit and avoid')}
+    ${th('hold', 'Hold', 'num')}${th('call', 'Call', 'num', 'Advice to buy a call option on the stock (bullish)')}${th('put', 'Put', 'num', 'Advice to buy a put option on the stock (bearish)')}
+    ${th('net', 'View', '', 'Buy side (buy + call) against sell side (sell + put)')}
+    ${th('experts', 'Experts', '', 'Named people who gave advice at least twice in this period, and brokerage reports read on air')}
+    ${th('channels', 'Channels')}${th('days', 'Days', 'num')}${th('last', 'Last said')}
+    ${th('after', 'After the call', '', 'Buy and sell statements checked on NSE daily prices: target or stop-loss hit, and the average move in the direction of the advice up to the latest price (20 trading days at most)')}
+    </tr></thead><tbody>` + (shown.map((s, i) => tallyRow(s, i, c.days)).join('') || '<tr><td colspan="13" class="none">No stock matches these filters.</td></tr>') + '</tbody>';
+  $('tMore').hidden = tallyAll || rows.length <= shown.length;
+  $('tMore').textContent = `Show all ${rows.length} stocks`;
+  for (const key of tallyOpen) fillTallyDetail(key);
+}
+
+// Every statement behind one stock's numbers, fetched when its row is opened.
+function tallyDetail(items) {
+  return '<div class="scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Channel</th><th>Who</th><th>Advice</th><th class="num">Target</th><th class="num">SL</th><th>After the call</th><th>What was said</th></tr></thead><tbody>' +
+    items.map(i => {
+      const r = i.result, levels = i.target != null || i.stop_loss != null;
+      return `<tr><td style="white-space:nowrap">${esc(dayMonth(i.iso))}</td><td style="white-space:nowrap"><a href="${esc(i.link)}" target="_blank" rel="noopener">▶ ${esc(i.time)}</a></td>
+        <td>${esc(shortChannel(i.channel))}</td><td>${esc(i.analyst || (i.broker ? brokerName(i.broker) : ''))}</td>
+        <td><span class="pill ${esc(i.kind)}">${esc(KIND_LABEL[i.kind] || i.kind)}</span>${i.said ? ` <span class="k">“${esc(i.said)}”</span>` : ''}
+          <div class="k">${esc(READ_BY[i.from] || '')}${i.again > 1 ? ` · said ${i.again} times that day` : ''}</div>
+          ${i.check ? `<div class="note">${esc(CHECK_NOTE[i.check] || 'Check this one')}</div>` : ''}</td>
+        <td class="num">${num(i.target)}</td><td class="num">${num(i.stop_loss)}</td>
+        <td style="white-space:nowrap">${r && levels ? `<span class="pill ${esc(r.status)}">${esc(STATUS_TEXT[r.status] || r.status)}</span> ` : ''}${r && r.now != null ? fmtPct(r.now) : ''}</td>
+        <td class="quote">${esc(i.quote)}</td></tr>`;
+    }).join('') + '</tbody></table></div>';
+}
+async function fillTallyDetail(key) {
+  const cell = () => [...document.querySelectorAll('#tTable [data-detail]')].find(td => td.dataset.detail === key);
+  try {
+    if (!tallyItems.has(key)) tallyItems.set(key, (await api('/api/tally?' + tallyQuery({ symbol: key }))).items);
+    const td = cell(); // the table may have been redrawn while this loaded
+    if (td) td.innerHTML = tallyDetail(tallyItems.get(key));
+  } catch (err) { const td = cell(); if (td) td.textContent = 'Error: ' + err.message; }
+}
+
+$('tTable').onclick = e => {
+  const th = e.target.closest('th[data-sort]');
+  if (th) {
+    const key = th.dataset.sort;
+    tallySort = tallySort.key === key ? { key, asc: !tallySort.asc } : { key, asc: key === 'name' };
+    return renderTally();
+  }
+  const link = e.target.closest('[data-open]');
+  if (!link) return;
+  if (!tallyOpen.delete(link.dataset.open)) tallyOpen.add(link.dataset.open);
+  renderTally();
+};
+for (const id of ['tFind', 'tCap', 'tSector', 'tSide', 'tMin']) $(id).addEventListener('input', () => { tallyAll = false; renderTally(); });
+$('tMore').onclick = () => { tallyAll = true; renderTally(); };
+$('tCsv').onclick = () => downloadCsv(`stock_count_${$('cFrom').value}_${$('cTo').value}.csv`,
+  ['Stock', 'NSE symbol', 'Sector', 'Size', 'Market cap (Rs crore)', 'Buy', 'Sell', 'Hold', 'Call options', 'Put options', 'Buy side minus sell side', 'View',
+    'Experts', 'Expert names', 'Brokerages', 'Channels', 'Days', 'First said', 'Last said', 'Last advice', 'Last target', 'Last stop-loss', 'Hit target', 'Hit stop-loss', 'Average move since (%)'],
+  tallyRows().map(s => [s.name, s.symbol, s.industry, s.cap, s.mcap, s.buy, s.sell, s.hold, s.call, s.put, s.net, (VIEW[s.view] || [s.view])[0],
+    s.experts.length, s.experts.join('; '), s.brokers.join('; '), Object.entries(s.channels).map(([c, v]) => `${c} ${v}`).join('; '), s.days, s.first, s.last,
+    KIND_LABEL[s.lastKind] || s.lastKind, s.lastTarget, s.lastStopLoss, s.targetHit, s.slHit, s.avgMove]));
+$('tCsvAll').onclick = async e => {
+  e.target.disabled = true;
+  try {
+    const { items } = await api('/api/tally?' + tallyQuery({ symbol: '*' }));
+    downloadCsv(`stock_statements_${$('cFrom').value}_${$('cTo').value}.csv`,
+      ['Date', 'Time', 'Channel', 'Stock', 'NSE symbol', 'Advice', 'Words used', 'Who', 'Brokerage', 'Target', 'Stop-loss', 'Timeframe', 'Result', 'Move since (%)', 'Read by', 'Times said that day', 'To check', 'What was said', 'Link'],
+      items.map(i => [i.iso, i.time, i.channel, i.stock, i.symbol, KIND_LABEL[i.kind] || i.kind, i.said, i.analyst, i.broker, i.target, i.stop_loss, i.timeframe,
+        i.result ? STATUS_TEXT[i.result.status] || i.result.status : '', i.result?.now, { ai: 'AI', words: 'Keywords', levels: 'Keywords and price levels' }[i.from] || i.from, i.again,
+        { name: 'Company name unclear', far: 'Company named a while before' }[i.check] || '', i.quote, i.link]));
+  } catch (err) { $('tStatus').textContent = 'Error: ' + err.message; }
+  finally { e.target.disabled = false; }
+};
 
 // ---------- summaries ----------
 function loadSummariesTab() { loadSettings().catch(() => {}); ySync(); pollJob().catch(() => {}); runSummaries(); }
@@ -1197,20 +1539,24 @@ function weekChanged() {
   const y = +$('rYear').value, w = +$('rWeek').value;
   if (!y || !w) return;
   const [f, t] = isoWeekDates(y, w);
-  $('rFrom').value = f; $('rTo').value = t;
-  $('rWeekDates').textContent = `${fmtDay(f)} – ${fmtDay(t)}`;
+  setDates(f, t);
+}
+// Year and week for the dates in use, and "custom dates" when they aren't one Monday–Friday week.
+function reportWeekLabel() {
+  const f = $('rFrom').value, t = $('rTo').value;
+  if (!f) return;
+  const [y, w] = isoWeekOf(new Date(f + 'T00:00:00'));
+  $('rYear').value = y; $('rWeek').value = w;
+  const [mf, mt] = isoWeekDates(y, w);
+  $('rWeekDates').textContent = f === mf && t === mt ? `${fmtDay(f)} – ${fmtDay(t)}` : 'custom dates';
 }
 $('rYear').oninput = weekChanged;
 $('rWeek').oninput = weekChanged;
-for (const id of ['rFrom', 'rTo']) $(id).oninput = () => { $('rWeekDates').textContent = 'custom dates'; };
 let reportInit = false;
 function initReport() {
   if (reportInit) return;
   reportInit = true;
-  const last = new Date(); last.setDate(last.getDate() - 7); // last full week by default
-  const [y, w] = isoWeekOf(last);
-  $('rYear').value = y; $('rWeek').value = w;
-  weekChanged();
+  reportWeekLabel();
 }
 
 // Mini price chart: closes after the call, with entry (grey), target (green) and stop-loss (red) lines.
@@ -1299,6 +1645,105 @@ $('rCsv').onclick = () => downloadCsv(`analyst_report_${report.from}_${report.to
   ['Rank', 'Analyst', 'Date', 'Time', 'Channel', 'Stock', 'NSE symbol', 'Action', 'Entry', 'Target', 'Stop-loss', 'Result', 'Result date', 'Return %', 'Link'],
   report.analysts.flatMap(a => a.callList.map(c => [a.rank ?? '', a.name, c.iso, c.time, c.channel, c.stock, c.symbol, c.action, c.entry ?? c.eval.entryUsed,
     c.target, c.stop_loss, STATUS_TEXT[c.eval.status] || c.eval.status, c.eval.hitOn, c.eval.realized, c.link])));
+
+// ---------- track record ----------
+const VERDICT_TEXT = { beats: 'Beats the index', trails: 'Trails the index', unclear: "Can't tell from luck", few: 'Too few calls' };
+let track = null, trackInit = false, trackSort = { key: 'rank', asc: true };
+function initTrack() {
+  if (trackInit) return;
+  trackInit = true;
+  runTrack();
+}
+async function runTrack() {
+  const q = new URLSearchParams({ channel: $('trChannel').value, source: $('trSource').value, costHeld: $('trHeld').value,
+    costSameDay: $('trSame').value, minCalls: $('trMin').value });
+  $('trGo').disabled = true;
+  $('trStatus').textContent = 'Checking every call in the library on NSE prices and the indices… (the first time takes about a minute)';
+  try {
+    track = await api('/api/track?' + q);
+    renderTrack();
+  } catch (err) { $('trStatus').textContent = 'Error: ' + err.message; }
+  finally { $('trGo').disabled = false; }
+}
+$('trGo').onclick = runTrack;
+for (const id of ['trChannel', 'trSource']) $(id).onchange = runTrack;
+
+const trRange = p => p.low == null ? '' : `<span class="range">${fmtPct(p.low)} to ${fmtPct(p.high)}</span>`;
+const trHalf = h => h.calls ? `${fmtPct(h.avgNet)} <span class="k">(${h.calls})</span>` : '<span class="k">–</span>';
+const TR_COLS = [
+  ['rank', '#', p => `<span class="k">${p.rank ?? '–'}</span>`],
+  ['name', 'Analyst', (p, i, list) => `<span class="stock-link" data-tr="${list}:${i}"><b>${esc(p.name)}</b></span>`],
+  ['channels', 'Channel', p => esc(p.channels.join(', '))],
+  ['calls', 'Calls', p => p.calls, 'num'],
+  ['first', 'Dates', p => `<span class="k" style="white-space:nowrap">${esc(fmtDay(p.first))} – ${esc(fmtDay(p.last))}</span>`],
+  ['hitRate', 'Hit rate', p => p.hitRate == null ? '–' : p.hitRate + '%', 'num'],
+  ['avgReturn', 'Avg return', p => fmtPct(p.avgReturn), 'num'],
+  ['avgIndex', 'vs index', p => fmtPct(p.avgIndex), 'num'],
+  ['avgNet', 'After costs', p => `<b>${fmtPct(p.avgNet)}</b>`, 'num'],
+  ['beatRate', 'Calls that beat it', p => p.beatRate + '%', 'num'],
+  ['low', 'Likely range', trRange],
+  ['verdict', 'Verdict', p => `<span class="pill ${p.verdict}">${VERDICT_TEXT[p.verdict]}</span>`],
+  ['early', 'Earlier → later half', p => `${trHalf(p.early)} → ${trHalf(p.late)}`],
+];
+function trTable(list, people, sortable) {
+  const val = (p, k) => k === 'early' ? p.early.avgNet ?? -1e9 : k === 'channels' ? p.channels.join() : p[k] ?? -1e9;
+  if (sortable) {
+    const { key, asc } = trackSort;
+    people = [...people].sort((a, b) => { const x = val(a, key), y = val(b, key); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * (asc ? 1 : -1); });
+  }
+  return `<thead><tr>${TR_COLS.map(([k, h, , cls]) => `<th class="${cls || ''}${sortable && trackSort.key === k ? ' sorted' + (trackSort.asc ? ' asc' : '') : ''}" ${sortable ? `data-sort="${k}"` : ''}>${h}</th>`).join('')}</tr></thead><tbody>` +
+    people.map(p => `<tr class="${p.rank === 1 ? 'rank1' : ''}">${TR_COLS.map(([, , f, cls]) => `<td class="${cls || ''}">${f(p, track[list].indexOf(p), list)}</td>`).join('')}</tr>`).join('') + '</tbody>';
+}
+function renderTrack() {
+  const t = track;
+  const read = t.source === 'ai' ? ` ${t.readByAi} read by AI, ${t.readByRules} by the free reader.` : ' All read by the free reader.';
+  $('trStatus').textContent = `${t.transcripts} transcripts over ${t.tradingDays} days (${t.from ? fmtDay(t.from) : '–'} – ${t.to ? fmtDay(t.to) : '–'}).${read} ` +
+    `${t.finished} finished calls checked against the index; ${t.running} still running.`;
+  $('trVerdict').innerHTML = t.verdict.map(v => `<li>${esc(v)}</li>`).join('');
+  $('trTable').innerHTML = t.people.length ? trTable('people', t.people, true)
+    : `<tbody><tr><td class="none">No one has ${t.settings.minCalls} or more finished calls yet.</td></tr></tbody>`;
+  $('trFewWrap').hidden = !t.few.length;
+  $('trFewSum').textContent = `${t.few.length} people with fewer than ${t.settings.minCalls} finished calls (too few to judge)`;
+  $('trFew').innerHTML = trTable('few', t.few, false);
+  const o = { name: 'All channels', ...t.overall };
+  $('trChan').innerHTML = '<thead><tr><th>Channel</th><th class="num">Calls</th><th class="num">Hit rate</th><th class="num">Avg return</th><th class="num">vs index</th><th class="num">After costs</th><th class="num">Calls that beat it</th><th>Likely range</th></tr></thead><tbody>' +
+    [...t.byChannel, o].map(c => `<tr><td>${c === o ? '<b>All channels</b>' : esc(c.name)}</td><td class="num">${c.calls}</td><td class="num">${c.hitRate == null ? '–' : c.hitRate + '%'}</td><td class="num">${fmtPct(c.avgReturn)}</td>
+      <td class="num">${fmtPct(c.avgIndex)}</td><td class="num"><b>${fmtPct(c.avgNet)}</b></td><td class="num">${c.beatRate}%</td><td>${trRange(c)}</td></tr>`).join('') + '</tbody>';
+  $('trOut').hidden = false;
+}
+function trDetail(p) {
+  return `<div class="k" style="margin-bottom:6px">Spellings merged: ${esc(p.spellings.join(', '))}</div><div class="scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Stock</th><th>Action</th>
+    <th class="num">Entry</th><th class="num">Target</th><th class="num">SL</th><th>Result</th><th class="num">Return</th><th>Index</th><th class="num">vs index</th><th class="num">After costs</th></tr></thead><tbody>` +
+    [...p.callList].reverse().map(c => `<tr><td style="white-space:nowrap">${esc(c.iso)}</td><td><a href="${esc(c.link)}" target="_blank" rel="noopener">▶ ${esc(c.time)}</a></td>
+      <td><b>${esc(c.stock)}</b> <span class="k">${esc(c.symbol || '')} · ${esc(c.cap)}</span><div class="quote">${esc(c.quote || '')}</div></td>
+      <td><span class="pill ${esc(c.action)}">${esc(c.action)}</span></td><td class="num">${num(c.entry)}</td><td class="num">${num(c.target)}</td><td class="num">${num(c.stop_loss)}</td>
+      <td><span class="pill ${esc(c.status)}">${esc(STATUS_TEXT[c.status] || c.status)}</span><div class="k">${esc(c.exitOn || '')}</div></td>
+      <td class="num">${fmtPct(c.realized)}</td><td class="k">${esc(c.index)} ${fmtPct(c.indexRet)}</td><td class="num">${fmtPct(c.vsIndex)}</td><td class="num"><b>${fmtPct(c.net)}</b></td></tr>`).join('') + '</tbody></table></div>';
+}
+for (const id of ['trTable', 'trFew']) $(id).onclick = e => {
+  const th = e.target.closest('th[data-sort]');
+  if (th) {
+    const k = th.dataset.sort;
+    trackSort = { key: k, asc: trackSort.key === k ? !trackSort.asc : ['rank', 'name', 'channels', 'first'].includes(k) };
+    $('trTable').innerHTML = trTable('people', track.people, true);
+    return;
+  }
+  const a = e.target.closest('[data-tr]');
+  if (!a) return;
+  const tr = a.closest('tr'), next = tr.nextElementSibling;
+  if (next?.classList.contains('detail')) { next.remove(); return; }
+  const [list, i] = a.dataset.tr.split(':');
+  tr.insertAdjacentHTML('afterend', `<tr class="detail"><td colspan="${TR_COLS.length}">${trDetail(track[list][i])}</td></tr>`);
+};
+$('trCsv').onclick = () => downloadCsv('track_record_people.csv',
+  ['Rank', 'Analyst', 'Channels', 'Finished calls', 'First', 'Last', 'Hit rate %', 'Avg return %', 'Avg vs index %', 'Avg after costs %', 'Calls that beat the index %',
+    'Likely range low %', 'Likely range high %', 'Verdict', 'Earlier half after costs %', 'Earlier calls', 'Later half after costs %', 'Later calls', 'Spellings'],
+  [...track.people, ...track.few].map(p => [p.rank ?? '', p.name, p.channels.join(', '), p.calls, p.first, p.last, p.hitRate, p.avgReturn, p.avgIndex, p.avgNet, p.beatRate,
+    p.low, p.high, VERDICT_TEXT[p.verdict], p.early.avgNet, p.early.calls, p.late.avgNet, p.late.calls, p.spellings.join(' / ')]));
+$('trCsvAll').onclick = () => downloadCsv('track_record_calls.csv',
+  ['Analyst', 'Date', 'Time', 'Channel', 'Stock', 'NSE symbol', 'Size', 'Action', 'Entry', 'Target', 'Stop-loss', 'Result', 'Closed on', 'Return %', 'Index', 'Index return %', 'vs index %', 'Costs %', 'After costs %', 'Link'],
+  [...track.people, ...track.few].flatMap(p => p.callList.map(c => [p.name, c.iso, c.time, c.channel, c.stock, c.symbol, c.cap, c.action, c.entry, c.target, c.stop_loss,
+    STATUS_TEXT[c.status] || c.status, c.exitOn, c.realized, c.index, c.indexRet, c.vsIndex, c.cost, c.net, c.link])));
 
 // ---------- members-only ----------
 const MB_FIELDS = { cookiesMode: 'mbCookiesMode', cookiesPath: 'mbCookiesPath', language: 'mbLanguage', customLanguage: 'mbCustom',
@@ -1465,6 +1910,24 @@ function mbListTable(videos) {
         <td>${esc(v.manual.join(', ') || '–')}</td><td>${esc(v.orig.join(', ') || '–')}</td><td class="num">${v.translated}</td></tr>`).join('') +
     '</tbody></table></div>';
 }
+
+// ---------- shared dates ----------
+// Every tab works on the same dates: changing From or To on one tab changes them on all. They start on today.
+const DATE_PAIRS = [['from', 'to'], ['sFrom', 'sTo'], ['mFrom', 'mTo'], ['cFrom', 'cTo'], ['rFrom', 'rTo'], ['yFrom', 'yTo']];
+function todayISO() { return new Date().toLocaleDateString('en-CA'); }
+function setDates(from, to) {
+  if (!from) return;
+  if (!to || to < from) to = from;
+  for (const [f, t] of DATE_PAIRS) { $(f).value = from; $(t).value = to; }
+  reportWeekLabel();
+}
+for (const pair of DATE_PAIRS) for (const id of pair) $(id).addEventListener('input', () => {
+  let from = $(pair[0]).value, to = $(pair[1]).value;
+  if (!from || !to) return; // still being typed
+  if (from > to) { if (id === pair[0]) to = from; else from = to; } // keep From on or before To
+  setDates(from, to);
+});
+setDates(todayISO(), todayISO());
 
 refreshLibrary().catch(() => {});
 let startTab = 'find';

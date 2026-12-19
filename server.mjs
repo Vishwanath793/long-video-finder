@@ -11,6 +11,8 @@ import { taskStatus, installTask, removeTask } from './scheduler.mjs';
 import { makeZip } from './zip.mjs';
 import { publicSettings, saveSettings, estimate, analyzeMany, jobStatus, unanalyzed, loadAllAnalyses } from './ai.mjs';
 import { listCalls, analystReport } from './calls.mjs';
+import { trackRecord } from './track.mjs';
+import { stockTally, tallyProgress } from './tally.mjs';
 import { loadAllRuleResults } from './rules.mjs';
 import { loadMembersSettings, membersStatus, startMembersJob, membersJob, answerMembers, stopMembers,
   openTranscriptsFolder } from './members.mjs';
@@ -83,7 +85,12 @@ const routes = {
   },
   'GET /api/ai/job': async () => ({ job: jobStatus() }),
   'GET /api/calls': async (req, res, url) => listCalls(Object.fromEntries(url.searchParams)),
+  // Stock count: how many times each stock was called a buy / sell. ?symbol=KEY adds that stock's statements, * all.
+  'GET /api/tally': async (req, res, url) => stockTally(Object.fromEntries(url.searchParams)),
+  'GET /api/tally/progress': async () => ({ progress: tallyProgress() }),
   // Analyst report: optionally fetches the period's missing transcripts first, then ranks analysts.
+  // Track record: every finished call in the library compared with the index, after costs. Ignores the dates.
+  'GET /api/track': async (req, res, url) => trackRecord(Object.fromEntries(url.searchParams)),
   'POST /api/report': async req => {
     const { from, to, channel, source, fetchMissing, channels } = await body(req);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) throw new Error('Pick the dates');

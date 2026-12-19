@@ -4,6 +4,7 @@ import { findForChannel, dateRange, DEFAULT_CHANNELS, pause } from './finder.mjs
 import { getHolidays, isWeekend } from './holidays.mjs';
 import { loadLibrary, downloadForRow } from './subtitles.mjs';
 import { getSettings, analyzeMany, unanalyzed } from './ai.mjs';
+import { loadAdvice } from './tally.mjs';
 
 const DATA = new URL('./data/', import.meta.url);
 
@@ -76,6 +77,9 @@ export async function runDaily() {
   const results = await collectRange(localISO(start), today, { log });
   const saved = results.filter(r => r.status === 'saved').length;
   log(`Done: ${saved} new transcript(s), ${results.filter(r => r.status === 'error').length} error(s).`);
+
+  // The keyword reading behind the stock count, done now so the Calls tab opens without a wait.
+  for (const e of (await loadLibrary()).filter(e => e.iso >= localISO(start))) await loadAdvice(e).catch(() => {});
 
   // AI analysis of any transcript from this window that hasn't been analysed yet (only if turned on in Settings).
   const settings = await getSettings();

@@ -18,11 +18,12 @@ const FALLBACK_2026 = {
 };
 
 async function fetchFromNSE() {
-  const home = await fetch('https://www.nseindia.com/', { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US' } });
+  const home = await fetch('https://www.nseindia.com/', { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US' }, signal: AbortSignal.timeout(15000) });
   const cookie = home.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
   const res = await fetch('https://www.nseindia.com/api/holiday-master?type=trading', {
     headers: { 'User-Agent': UA, Accept: 'application/json', Cookie: cookie,
       Referer: 'https://www.nseindia.com/resources/exchange-communication-holidays' },
+    signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`NSE returned HTTP ${res.status}`);
   const json = await res.json();
@@ -35,18 +36,23 @@ async function fetchFromNSE() {
   return out;
 }
 
+// When NSE refuses a refresh, the saved list is used and NSE is not asked again for an hour. Without this, every
+// price check (thousands in one report) would ask NSE twice while the list is more than a week old.
+let retryAfter = 0;
+
 // Returns { 'YYYY-MM-DD': 'Holiday name' }. Refreshes from NSE at most once a week.
 export async function getHolidays({ refresh = false } = {}) {
   let cached = null;
   try { cached = JSON.parse(await readFile(CACHE, 'utf8')); } catch {}
   const stale = !cached || Date.now() - cached.fetchedAt > 7 * 864e5;
-  if (refresh || stale) {
+  if (refresh || (stale && Date.now() >= retryAfter)) {
     try {
       const holidays = await fetchFromNSE();
       cached = { fetchedAt: Date.now(), source: 'nseindia.com', holidays: { ...cached?.holidays, ...holidays } };
       await mkdir(DATA, { recursive: true });
       await writeFile(CACHE, JSON.stringify(cached, null, 2));
     } catch (err) {
+      retryAfter = Date.now() + 3600e3;
       if (!cached) return { source: 'built-in list (NSE unreachable: ' + err.message + ')', holidays: FALLBACK_2026 };
     }
   }

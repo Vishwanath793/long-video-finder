@@ -67,6 +67,32 @@ test('AI is the default source on Calls, Analyst report and Summaries', async ({
   for (const id of ['#cSource', '#rSource', '#ySource']) await expect(page.locator(id)).toHaveValue('ai');
 });
 
+test('every tab starts on today and shares one date range', async ({ page }) => {
+  await open(page, 'search');
+  const today = new Date().toLocaleDateString('en-CA');
+  const all = ['#from', '#to', '#sFrom', '#sTo', '#mFrom', '#mTo', '#cFrom', '#cTo', '#rFrom', '#rTo', '#yFrom', '#yTo'];
+  for (const id of all) await expect(page.locator(id), id).toHaveValue(today);
+  // A range set on Search shows on every other tab.
+  await page.fill('#sFrom', '2026-10-12');
+  await page.fill('#sTo', '2026-10-16');
+  for (const [f, t] of [['#from', '#to'], ['#mFrom', '#mTo'], ['#cFrom', '#cTo'], ['#rFrom', '#rTo'], ['#yFrom', '#yTo']]) {
+    await expect(page.locator(f), f).toHaveValue('2026-10-12');
+    await expect(page.locator(t), t).toHaveValue('2026-10-16');
+  }
+  // The report's week picker follows: 12–16 Oct 2026 is week 42.
+  await page.locator('#tabs button[data-tab="report"]').click();
+  await expect(page.locator('#rWeek')).toHaveValue('42');
+  await expect(page.locator('#rWeekDates')).toContainText('12 Oct 2026');
+  // … and a week picked there becomes everyone's dates.
+  await page.fill('#rWeek', '41');
+  await expect(page.locator('#cFrom')).toHaveValue('2026-10-05');
+  await expect(page.locator('#sTo')).toHaveValue('2026-10-09');
+  // From is kept on or before To.
+  await page.locator('#tabs button[data-tab="mentions"]').click();
+  await page.fill('#mFrom', '2026-10-20');
+  await expect(page.locator('#yTo')).toHaveValue('2026-10-20');
+});
+
 // ---------------------------------------------------------------- find & download
 test.describe('Find & download', () => {
   test('find links for 16 Oct, copy, CSV and ZIP downloads', async ({ page }) => {
@@ -264,6 +290,7 @@ test.describe('Search and mentions', () => {
 test.describe('Calls', () => {
   test('built-in rules: calls, channel scorecard, action filter, CSV', async ({ page }) => {
     await open(page, 'calls');
+    await page.click('#cView [data-view="calls"]'); // the tab opens on the stock count; this is the list of calls
     await page.fill('#cFrom', '2026-10-12');
     await page.fill('#cTo', '2026-10-16');
     await page.selectOption('#cSource', 'rules');
@@ -286,6 +313,7 @@ test.describe('Calls', () => {
 
   test('AI source: shows AI calls; cost box appears and "Not now" spends nothing', async ({ page }) => {
     const sent = await open(page, 'calls');
+    await page.click('#cView [data-view="calls"]');
     await page.fill('#cFrom', '2026-10-16');
     await page.fill('#cTo', '2026-10-16');
     await page.click('#cGo');

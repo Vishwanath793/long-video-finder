@@ -32,6 +32,7 @@ export async function evaluateCall(call, iso) {
   if (!entry) return out;
   out.entryUsed = entry;
   out.entryBasis = call.entry ? 'said on air' : preMarket ? 'day open' : 'day close';
+  out.preMarket = preMarket;
   const dir = call.action === 'buy' ? 1 : -1;
   // A target or stop-loss already on the wrong side of the entry price can't be judged fairly.
   if ((call.target != null && dir * (call.target - entry) <= 0) || (call.stop_loss != null && dir * (call.stop_loss - entry) >= 0)) {
@@ -70,6 +71,8 @@ export async function evaluateCall(call, iso) {
   if (out.status === 'target_hit') out.realized = pct(call.target);
   else if (out.status === 'sl_hit') out.realized = pct(call.stop_loss);
   else if (last) out.realized = out.returnNow;
+  // The day the call was closed (or is valued, while still open).
+  out.exitOn = out.hitOn || last?.iso || null;
 
   // Price path for the mini chart: the call day, then each following trading day.
   out.series = [...(bar0 && !bars.some(b => b.iso === iso) ? [{ iso, ...bar0 }] : []), ...bars].map(b => [b.iso, b.h, b.l, b.c]);
@@ -147,8 +150,15 @@ export async function analystReport({ from, to, channel, source = 'rules', perCa
 
 // source: 'rules' (free, built in) or 'ai' (Claude).
 export async function listCalls({ from, to, channel, source = 'rules', reason = '', limit = 200 } = {}) {
-  const rows = [];
   const results = source === 'ai' ? await loadAllAnalyses({ from, to, channel }) : await loadAllRuleResults({ from, to, channel });
+  const rows = await callRows(results);
+  return { calls: rows, scorecard: { byAnalyst: score(rows, r => r.analyst || '(not named)'), byChannel: score(rows, r => r.channel) },
+    review: source === 'ai' ? null : reviewList(results, { reason, limit: Number(limit) || 200 }) };
+}
+
+// One row per call of each transcript's reading, with its link and price check; newest first.
+export async function callRows(results) {
+  const rows = [];
   for (const { entry, analysis } of results) {
     for (const c of analysis.calls) {
       const sec = c.time.split(':').reduce((a, n) => a * 60 + Number(n), 0);
@@ -157,8 +167,7 @@ export async function listCalls({ from, to, channel, source = 'rules', reason = 
     }
   }
   rows.sort((a, b) => b.iso.localeCompare(a.iso) || a.time.localeCompare(b.time, undefined, { numeric: true }));
-  return { calls: rows, scorecard: { byAnalyst: score(rows, r => r.analyst || '(not named)'), byChannel: score(rows, r => r.channel) },
-    review: source === 'ai' ? null : reviewList(results, { reason, limit: Number(limit) || 200 }) };
+  return rows;
 }
 
 // Call-like statements the rules couldn't turn into a call, most likely real calls first: a stated buy/sell with

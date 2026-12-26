@@ -137,7 +137,10 @@ test.describe('reading saved streams', () => {
 test.describe('the count', () => {
   test('per stock: buy / sell / hold / call / put, sector, size, experts, days and price check', async () => {
     const t = await stockTally({ from: '2026-11-02', to: '2026-11-12', source: 'rules', symbol: 'ITC' });
-    expect(t.coverage).toMatchObject({ transcripts: 16, words: 16, ai: 0, days: 8 });
+    // Every transcript of those days, including videos added by URL.
+    const saved = (await loadLibrary()).filter(e => e.iso >= '2026-11-02' && e.iso <= '2026-11-12').length;
+    expect(saved).toBeGreaterThanOrEqual(16);
+    expect(t.coverage).toMatchObject({ transcripts: saved, words: saved, ai: 0, days: 8 });
     expect(t.totals.buy).toBeGreaterThan(300);
     expect(t.totals.statements).toBe(t.totals.buy + t.totals.sell + t.totals.hold + t.totals.call + t.totals.put);
     expect(t.totals.stocks).toBe(t.stocks.length);

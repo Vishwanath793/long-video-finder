@@ -8,7 +8,7 @@ import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { loadLibrary, loadSegments, clock } from './subtitles.mjs';
 import { getBhav } from './prices.mjs';
 import { nonSpeechLines } from './analysis.mjs';
-import { findHandovers, speakerAt, canonicalName } from './analysts.mjs';
+import { findHandovers, speakerAt, canonicalName, inEnglish } from './analysts.mjs';
 import { tokens, numOf, isTarget, isStopLoss, levelAt, fitsPrice, timeframeOf, loadRuleResult } from './rules.mjs';
 import { findNames, guessNames, companyInitials } from './names.mjs';
 import { GENERIC } from './phonetic.mjs';
@@ -860,7 +860,7 @@ export async function stockTally({ from, to, channel, source = 'ai', symbol = ''
       const sec = Math.floor(r.t / 1000);
       items.push({ key, iso: e.iso, date: e.date, channel: e.channel, time: r.time, link: `${e.url}&t=${Math.max(0, sec - 5)}s`,
         symbol: r.symbol || '', stock: s.name, kind: r.kind, label: KINDS[r.kind].label, said: r.said, heard: r.heard || '',
-        analyst: r.analyst, broker: r.broker, target: r.target, stop_loss: r.stop_loss, timeframe: r.timeframe, quote: r.quote,
+        analyst: inEnglish(r.analyst), broker: r.broker, target: r.target, stop_loss: r.stop_loss, timeframe: r.timeframe, quote: r.quote,
         from: r.from, again: r.again || 1, check: r.check || '', result });
     }
   }
@@ -869,7 +869,7 @@ export async function stockTally({ from, to, channel, source = 'ai', symbol = ''
     const bull = s.buy + s.call, bear = s.sell + s.put;
     return { key: s.key, symbol: s.symbol, name: s.name, industry: s.industry, cap: s.cap, mcap: s.mcap,
       buy: s.buy, sell: s.sell, hold: s.hold, call: s.call, put: s.put, total: bull + bear + s.hold, net: bull - bear, view: viewOf(bull, bear), check: s.check,
-      experts: [...s.experts].sort(), brokers: [...s.brokers].sort(), channels: s.channels, days: s.dates.size,
+      experts: [...new Set([...s.experts].map(inEnglish))].sort(), brokers: [...s.brokers].sort(), channels: s.channels, days: s.dates.size,
       first: [...s.dates].sort()[0], last: s.last.iso, lastKind: s.last.kind, lastTarget: s.last.target, lastStopLoss: s.last.stop_loss,
       targetHit: s.targetHit, slHit: s.slHit,
       avgMove: s.moves.length ? +(s.moves.reduce((a, b) => a + b, 0) / s.moves.length).toFixed(2) : null, moves: s.moves.length };

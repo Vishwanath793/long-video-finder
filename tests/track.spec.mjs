@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { scoreTrack, trackVerdict, personNamer, BENCHMARKS } from '../track.mjs';
+import { inEnglish } from '../analysts.mjs';
 
 // A finished call: realized is what following it made, bench what the index did over the same days.
 const call = (o = {}) => ({ action: 'buy', analyst: 'Kunal', channel: 'Zee Business', iso: '2026-11-02', time: '0:30:00', stock: 'X', symbol: 'X',
@@ -65,6 +66,14 @@ test.describe('the arithmetic', () => {
 });
 
 test.describe('one person, several spellings', () => {
+  test('Hindi names are written in English letters', () => {
+    const names = { 'राकेश': 'Rakesh', 'रचना': 'Rachna', 'सिद्धार्थ': 'Siddharth', 'वीरेंद्र': 'Virendra', 'शिवांगी': 'Shivangi', 'चंदन': 'Chandan',
+      'सतपुते': 'Satpute', 'मंगला': 'Mangla', 'अक्षय': 'Akshay', 'विश्वास': 'Vishwas', 'बगड़िया': 'Bagriya', 'सिद्धार्थ राय मंगला': 'Siddharth Ray Mangla',
+      'Anil Singhvi': 'Anil Singhvi' };
+    for (const [hi, en] of Object.entries(names)) expect(inEnglish(hi), hi).toBe(en);
+    expect(inEnglish(null)).toBeNull();
+  });
+
   test('Hindi and English, first names, and words read with the name', () => {
     const rows = [
       ...['राकेश', 'Rakesh Bansal', 'Rakesh'].map(analyst => ({ analyst, channel: 'Zee Business' })),
@@ -72,11 +81,15 @@ test.describe('one person, several spellings', () => {
       ...['सुमित', 'बेहद पसंद सुमित'].map(analyst => ({ analyst, channel: 'Zee Business' })),
       { analyst: 'कुणाल', channel: 'Zee Business' }, { analyst: 'कुणाल', channel: 'CNBC Awaaz' },
     ];
-    const nameOf = personNamer(rows, new Set(['बेहद', 'पसंद', 'सुमित']));
+    rows.push(...['करें', 'वक्त', 'सुमित', 'सुमित'].map(analyst => ({ analyst, channel: 'Zee Business' })), { analyst: 'स्वाति', channel: 'Zee Business' });
+    const nameOf = personNamer(rows, new Set(['बेहद', 'पसंद', 'सुमित', 'वक्त']));
     expect(['राकेश', 'Rakesh'].map(nameOf)).toEqual(['Rakesh Bansal', 'Rakesh Bansal']);
     expect(nameOf('आशीष')).toBe('Ashish');
-    expect(nameOf('आशा')).toBe('आशा');                 // Asha is not Ashish
-    expect(nameOf('बेहद पसंद सुमित')).toBe('सुमित');      // "really like Sumit" is Sumit
+    expect(nameOf('आशा')).toBe('Asha');                 // Asha is not Ashish, and is written in English
+    expect(nameOf('बेहद पसंद सुमित')).toBe('Sumit');      // "really like Sumit" is Sumit
+    expect(nameOf('स्वाति')).toBe('Swati');
+    expect(nameOf('करें')).toBeNull();                   // "do", not a name
+    expect(nameOf('वक्त')).toBeNull();                   // an everyday word heard as a name only once
     expect(nameOf(null)).toBeNull();
   });
 });

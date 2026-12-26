@@ -2,7 +2,7 @@
 import { getBhav, tradingDaysAfter } from './prices.mjs';
 import { loadAllAnalyses } from './ai.mjs';
 import { loadAllRuleResults, REVIEW_REASONS, commonWords } from './rules.mjs';
-import { personNamer } from './analysts.mjs';
+import { personNamer, inEnglish } from './analysts.mjs';
 
 const HORIZONS = [1, 5, 20];
 
@@ -88,14 +88,8 @@ export async function analystReport({ from, to, channel, source = 'rules', perCa
   const { calls } = await listCalls({ from, to, channel, source });
   const tradable = calls.filter(c => ['buy', 'sell'].includes(c.action) && c.eval.realized != null);
 
-  // A first name alone ("सिद्धार्थ") joins the full name it belongs to ("सिद्धार्थ राय मंगला") when that's the only match.
-  const fullNames = [...new Set(tradable.map(c => c.analyst).filter(n => n && n.includes(' ')))];
-  const nameOf = c => {
-    if (!c.analyst) return '(not named)';
-    if (c.analyst.includes(' ')) return c.analyst;
-    const m = fullNames.filter(f => f.split(' ')[0] === c.analyst || f.split(' ').at(-1) === c.analyst);
-    return m.length === 1 ? m[0] : c.analyst;
-  };
+  // One name per person, in English ("राकेश" and "Rakesh Bansal" are Rakesh Bansal), as listCalls worked out.
+  const nameOf = c => c.person || '(not named)';
 
   const groups = new Map();
   for (const c of tradable) {
@@ -184,7 +178,7 @@ function reviewList(results, { reason, limit }) {
       // Explained kinds (index, commodity, option, past call, promo) aren't missed stock calls.
       const explained = ['index', 'commodity', 'option', 'past', 'repeated_segment'].includes(r.reason);
       const likely = explained ? 0 : (['buy', 'sell'].includes(r.action) ? 2 : 0) + (r.target != null && r.stop_loss != null ? 2 : r.target != null || r.stop_loss != null ? 1 : 0);
-      items.push({ ...r, likely, iso: entry.iso, date: entry.date, channel: entry.channel, link: `${entry.url}&t=${Math.max(0, sec - 5)}s` });
+      items.push({ ...r, analyst: inEnglish(r.analyst), likely, iso: entry.iso, date: entry.date, channel: entry.channel, link: `${entry.url}&t=${Math.max(0, sec - 5)}s` });
     }
   }
   const counts = {};

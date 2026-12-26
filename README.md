@@ -7,6 +7,8 @@ and lets you search them and count stock mentions. Needs only Node.js; no API ke
 Double-click `start.bat` (or run `node server.mjs`) and open http://localhost:3000.
 
 ## Tabs
+Analyst names are shown in English letters everywhere ("राकेश" is Rakesh, "स्वाति" Swati), and one person's spellings
+are merged ("राकेश" and "Rakesh Bansal"). Everyday words misheard as a name ("करें", "वक्त") are left as not named.
 All tabs share one date range: it starts on today, and changing From or To on one tab changes it on every tab.
 - **Find & download**: pick dates. "Find + download subtitles" saves `.srt`, `.txt` and searchable `.json`
   files to `data/transcripts/`. NSE holidays and weekends are skipped. "Today" fills both dates. A saved video only

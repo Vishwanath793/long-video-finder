@@ -11,7 +11,7 @@ const NOT_NAME = new Set(('है हैं में लिए होगा न
   'श बहती सोल ध्वनि क्रिस्पी शिया अच्छा बिल्कुल ठीक धन्यवाद शुक्रिया बहुत आपका आपकी आपके ओके हम तो भी ही यह ये वो वह ' +
   'कि को ने जो सब सभी गुड मॉर्निंग सुप्रभात नमस्ते स्वागत चलिए आइए थैंक यू थैंक्यू मैडम भाई साहब बाबा पापा माता पिता ' +
   'सरकार कंपनी बाजार मार्केट स्टॉक शेयर निफ्टी गवर्नर चेयरमैन सीईओ एमडी डायरेक्टर आज कल अब फिर फरमाइए ट्रेड्स खयाल ख्याल ' +
-  'बहदी बती सत सा वाह अरे देवियो सज्जनों दोस्तों साथियों').split(' '));
+  'बहदी बती सत सा वाह अरे देवियो सज्जनों दोस्तों साथियों करें वक्त शिकार फरमाइश शित').split(' '));
 const isNameWord = w => /^[ऀ-ॿ]{3,}$/.test(w) && !NOT_NAME.has(w);
 
 const HANDOVER_AFTER = /^(गुड|नमस्कार|नमस्ते|सुप्रभात|बताइए|बताएं|बताइये|आपकी|आपके|आपका|आपने|आप|क्या|कैसे|स्वागत|वेलकम|शुरुआत|पहले|आपसे|हमें|हमारे|आइए|जल्दी|फटाफट)/;
@@ -83,7 +83,7 @@ export async function canonicalName(name) {
 }
 
 // A name said once in Hindi and once in English, or a first name alone, is the same person when it sounds the same
-// and no one else fits: "राकेश" and "Rakesh Bansal" on Zee Business are one row. `common` is the everyday Hindi
+// and no one else fits: "राकेश" and "Rakesh Bansal" on Zee Business are one row, shown in English. `common` is the everyday Hindi
 // words, so that a name read with the words before it ("बेहद पसंद सुमित") is just the name.
 export function personNamer(rows, common = new Set()) {
   // A leading everyday word stays only if it is also a name given on its own several times ("सिद्धार्थ राय मंगला").
@@ -121,5 +121,67 @@ export function personNamer(rows, common = new Set()) {
   // Single names left over: the same name in two scripts is one person, shown in English where there is one.
   const left = names.filter(n => !map.has(n)).sort((a, b) => Number(latin(b)) - Number(latin(a)) || chans.get(b).calls - chans.get(a).calls);
   for (const n of left) map.set(n, left.find(o => map.get(o) === o && o !== n && shares(o, n) && sounds(o, n)) || n);
-  return name => (name ? map.get(clean(name)) || clean(name) : null);
+  // An everyday word heard as a name once or twice ("करें", "वक्त") is a misheard word, not a person.
+  // Saved readings from before a word joined NOT_NAME still carry it, so it is checked here too.
+  const misheard = n => !n.includes(' ') && !latin(n) && (NOT_NAME.has(n) || (common.has(n) && chans.get(n).calls < 3));
+  return name => {
+    if (!name) return null;
+    const n = map.get(clean(name)) || clean(name);
+    return chans.has(n) && misheard(n) ? null : inEnglish(n);
+  };
+}
+
+// Names heard in Hindi, written in English letters the way Indian names usually are: "राकेश" Rakesh, "रचना" Rachna,
+// "सिद्धार्थ" Siddharth, "वीरेंद्र" Virendra, "शिवांगी" Shivangi. Words already in English letters are kept.
+const EN_CONS = { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+  'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+  'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'ळ': 'l', 'व': 'v',
+  'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h' };
+const EN_NUKTA = { 'क': 'q', 'ख': 'kh', 'ग': 'g', 'ज': 'z', 'फ': 'f', 'ड': 'r', 'ढ': 'rh' };
+const EN_VOWEL = { 'अ': 'a', 'आ': 'a', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o', 'ऋ': 'ri' };
+const EN_SIGN = { 'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ृ': 'ri', 'ॅ': 'e' };
+function devToEnglish(word) {
+  // Syllables: a consonant (with nukta), then a vowel sign, a virama (no vowel) or the unwritten "a".
+  const s = [...word.normalize('NFD')];
+  const units = [];
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (EN_CONS[ch]) {
+      let sound = EN_CONS[ch];
+      if (s[i + 1] === '़') { sound = EN_NUKTA[ch] || sound; i++; }
+      const next = s[i + 1];
+      if (next === '्') { units.push({ c: sound, v: '', cons: ch }); i++; }
+      else if (EN_SIGN[next]) { units.push({ c: sound, v: EN_SIGN[next], cons: ch }); i++; }
+      else units.push({ c: sound, v: 'a', schwa: true, cons: ch });
+    } else if (EN_VOWEL[ch]) units.push({ c: '', v: EN_VOWEL[ch] });
+    else if (ch === 'ं' || ch === 'ँ') units.push({ nasal: true });
+    else if (ch === 'ः') units.push({ c: 'h', v: '' });
+  }
+  // The unwritten "a" is dropped at the end of a word ("राकेश" Rakesh), except after a cluster ("वीरेंद्र" Virendra,
+  // but "सिद्धार्थ" Siddharth), and in the middle where Hindi drops it: between vowels on both sides ("रचना" Rachna).
+  const syl = units.filter(u => !u.nasal);
+  syl.forEach((u, k) => {
+    if (!u.schwa) return;
+    const prev = syl[k - 1], next = syl[k + 1];
+    if (!next) {
+      const cluster = prev && prev.v === '' && prev.c;
+      if (!cluster || prev.cons === 'र' || syl.length < 2) u.v = '';
+    } else if (k > 0 && prev.v && next.c && !next.schwa) u.v = '';
+  });
+  // व after another consonant is a w ("स्वाति" Swati).
+  syl.forEach((u, k) => { if (u.cons === 'व' && k > 0 && syl[k - 1].v === '' && syl[k - 1].c) u.c = 'w'; });
+  let out = '';
+  for (let k = 0; k < units.length; k++) {
+    const u = units[k];
+    if (u.nasal) { const n = units.slice(k + 1).find(x => !x.nasal); out += n && /^(p|ph|b|bh|m)$/.test(n.c) ? 'm' : 'n'; continue; }
+    out += u.c + u.v;
+  }
+  return out.replace(/(.)\1\1+/g, '$1$1');
+}
+export function inEnglish(name) {
+  if (!name || !/[ऀ-ॿ]/.test(name)) return name;
+  return name.split(/\s+/).map(w => {
+    const en = (w.match(/[ऀ-ॿ]+|[^ऀ-ॿ]+/g) || []).map(r => /[ऀ-ॿ]/.test(r) ? devToEnglish(r) : r).join('');
+    return en.charAt(0).toUpperCase() + en.slice(1);
+  }).join(' ');
 }
